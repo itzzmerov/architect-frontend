@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "ARchitect",
+    "slug": "architect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/logo-solid.png",
+    "scheme": "architect",
+    "backgroundColor": "#1F3A5F",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.digidev.architect",
+      "supportsTablet": true,
+      "buildNumber": "1.0.0",
+      "infoPlist": {
+        "UIStatusBarStyle": "UIStatusBarStyleDarkContent",
+        "NSCameraUsageDescription": "Allow ARchitect to access your camera to display Augmented Reality models.",
+        "NSPhotoLibraryUsageDescription": "Allow ARchitect to access your photo library to upload profile pictures and project images."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/logo-transparent.png",
+        "backgroundColor": "#00000000"
+      },
+      "statusBar": {
+        "style": "dark",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.digidev.architect",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": ["CAMERA"]
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/logo-solid.png"
+    },
+    "extra": {
+      "apiUrl": "https://your-production-backend-domain.com/api/"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/logo-transparent.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      "@reactvision/react-viro",
+      "expo-image",
+      "expo-sharing",
+      "expo-web-browser",
+      "./plugins/withGoogleMapsApiKey.js"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
