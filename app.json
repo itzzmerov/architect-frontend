@@ -16,7 +16,9 @@
       "infoPlist": {
         "UIStatusBarStyle": "UIStatusBarStyleDarkContent",
         "NSCameraUsageDescription": "Allow ARchitect to access your camera to display Augmented Reality models.",
-        "NSPhotoLibraryUsageDescription": "Allow ARchitect to access your photo library to upload profile pictures and project images."
+        "NSPhotoLibraryUsageDescription": "Allow ARchitect to access your photo library to upload profile pictures and project images.",
+        "NSPhotoLibraryAddUsageDescription": "Allow $(PRODUCT_NAME) to save photos",
+        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use your microphone"
       }
     },
     "android": {
@@ -31,14 +33,20 @@
       "package": "com.digidev.architect",
       "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": ["CAMERA"]
+      "permissions": [
+        "CAMERA"
+      ]
     },
     "web": {
       "output": "static",
       "favicon": "./assets/images/logo-solid.png"
     },
     "extra": {
-      "apiUrl": "https://your-production-backend-domain.com/api/"
+      "apiUrl": "https://your-production-backend-domain.com/api/",
+      "router": {},
+      "eas": {
+        "projectId": "9063c2a9-b95b-4f6f-97d8-72c7bec09e0e"
+      }
     },
     "plugins": [
       "expo-router",

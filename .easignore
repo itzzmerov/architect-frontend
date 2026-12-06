@@ -1,0 +1,30 @@
+# Ignore local dependencies
+
+node_modules/
+
+# Ignore version control
+
+.git/
+.gitignore
+
+# Ignore IDE folders
+
+.vscode/
+.idea/
+
+# Ignore native folders (Unless you have custom native code, EAS generates these for you)
+
+android/
+ios/
+
+# Ignore logs and OS files
+
+\*.log
+.DS_Store
+Thumbs.db
+
+# Ignore logs and OS files
+
+\*.log
+.DS_Store
+Thumbs.db
