@@ -33,16 +33,14 @@
       "package": "com.digidev.architect",
       "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": [
-        "CAMERA"
-      ]
+      "permissions": ["CAMERA"]
     },
     "web": {
       "output": "static",
       "favicon": "./assets/images/logo-solid.png"
     },
     "extra": {
-      "apiUrl": "https://your-production-backend-domain.com/api/",
+      "apiUrl": "https://architect-db.onrender.com/api/",
       "router": {},
       "eas": {
         "projectId": "9063c2a9-b95b-4f6f-97d8-72c7bec09e0e"
@@ -73,6 +71,7 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "owner": "architect2026"
   }
 }
