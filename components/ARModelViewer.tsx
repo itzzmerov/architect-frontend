@@ -624,7 +624,6 @@ export default function ARModelViewer({
                 style={styles.selectorList}
                 showsVerticalScrollIndicator
               >
-                {/* 🔧 UPDATED: Render Image instead of Ionicon for each object */}
                 {objectModels.map((model) => (
                   <TouchableOpacity
                     key={model.key}
@@ -634,7 +633,7 @@ export default function ARModelViewer({
                     <Image
                       source={{ uri: model.image }}
                       style={styles.selectorImage}
-                      resizeMode="contain"
+                      resizeMode="cover"
                     />
                     <Text style={styles.selectorText}>{model.label}</Text>
                     <Ionicons
@@ -1283,7 +1282,6 @@ const styles = StyleSheet.create({
   },
   selectorList: { maxHeight: 400 },
 
-  // 🔧 UPDATED: Styles for the new image-based selector items
   selectorItem: {
     flexDirection: "row",
     alignItems: "center",
