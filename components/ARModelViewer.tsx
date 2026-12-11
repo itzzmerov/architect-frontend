@@ -1,32 +1,28 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  Image,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation, useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import {
+  Viro3DObject,
+  ViroAmbientLight,
   ViroARScene,
   ViroARSceneNavigator,
-  Viro3DObject,
-  ViroNode,
-  ViroAmbientLight,
   ViroDirectionalLight,
+  ViroNode,
 } from "@reactvision/react-viro";
-
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  useARStore,
-  type ARObject,
-  type CameraTransform,
-} from "../store/arStore";
+  ActivityIndicator,
+  Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { useARStore } from "../store/arStore";
 
 const DEFAULT_MODEL_URI =
   "https://res.cloudinary.com/xq294caf/image/upload/v1794923658/house_interrior.glb";
