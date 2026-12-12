@@ -155,7 +155,7 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    // ========================================================================
+    // @generated begin viro-dependencies - managed by @reactvision/react-viro
     // ViroReact New Architecture (Fabric) Dependencies
     // https://viro-community.readme.io/docs/installation-instructions
     implementation project(':gvr_common')
@@ -169,7 +169,7 @@ dependencies {
     implementation 'com.google.protobuf.nano:protobuf-javanano:3.1.0'
     // Required for ARCore Geospatial API
     implementation 'com.google.android.gms:play-services-location:21.0.1'
-    // ========================================================================
+    // @generated end viro-dependencies
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
     def isWebpEnabled = (findProperty('expo.webp.enabled') ?: "") == "true";
