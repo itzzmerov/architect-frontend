@@ -1,24 +1,24 @@
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Image,
-  ActivityIndicator,
-  TouchableOpacity,
-  Alert,
-  Modal,
-  TextInput,
-} from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import MapView, { Marker } from "react-native-maps";
 import * as DocumentPicker from "expo-document-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import MapView, { Marker } from "react-native-maps";
+import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../../../utils/api";
-import websocketService from "../../../utils/websocket";
 import { formatBudget } from "../../../utils/formatters";
+import websocketService from "../../../utils/websocket";
 
 export default function RequestDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -83,6 +83,35 @@ export default function RequestDetailScreen() {
       websocketService.off("project_status_updated", handleProjectUpdate);
     };
   }, [id, refreshRequest]);
+
+  // 🔧 NEW: Helpers to safely parse arrays that might be stored as JSON strings
+  const getArrayText = (val: any) => {
+    if (!val) return "";
+    if (Array.isArray(val)) return val.join(", ");
+    if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed.join(", ") : val;
+      } catch {
+        return val;
+      }
+    }
+    return String(val);
+  };
+
+  const getImagesArray = (images: any) => {
+    if (!images) return [];
+    if (Array.isArray(images)) return images;
+    if (typeof images === "string") {
+      try {
+        const parsed = JSON.parse(images);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
 
   const openProposalModal = () => {
     setProposalMessage(
@@ -431,15 +460,29 @@ export default function RequestDetailScreen() {
           </View>
         )}
 
+        {/* 🔧 UPDATED: House Details now includes House Style and Spatial Requirements */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>House Details</Text>
           <DetailRow
             label="House Type"
-            value={request.house_type?.replace("_", " ")}
+            value={request.house_type?.replace(/_/g, " ")}
+          />
+          <DetailRow
+            label="House Style"
+            value={
+              request.house_style?.replace(/_/g, " ") ||
+              request.design_style?.replace(/_/g, " ")
+            }
           />
           <DetailRow label="Storeys" value={request.num_storeys} />
           <DetailRow label="Rooms" value={request.num_rooms} />
           <DetailRow label="Floor Area" value={`${request.floor_area} sqm`} />
+          {request.spatial_requirements && (
+            <DetailRow
+              label="Spatial Req."
+              value={getArrayText(request.spatial_requirements)}
+            />
+          )}
         </View>
 
         <View style={styles.section}>
@@ -455,7 +498,7 @@ export default function RequestDetailScreen() {
           {request.terrain_type && (
             <DetailRow
               label="Terrain"
-              value={request.terrain_type?.replace("_", " ")}
+              value={request.terrain_type?.replace(/_/g, " ")}
             />
           )}
           {request.zoning_type && (
@@ -536,14 +579,20 @@ export default function RequestDetailScreen() {
           ) : null}
         </View>
 
+        {/* 🔧 UPDATED: Design Preferences now includes Design Preferences array */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Preferences</Text>
-          <DetailRow
-            label="Style"
-            value={request.design_style?.replace("_", " ")}
-          />
+          {request.design_preferences && (
+            <DetailRow
+              label="Preferences"
+              value={getArrayText(request.design_preferences)}
+            />
+          )}
           {request.preferred_preferences && (
-            <DetailRow label="Features" value={request.preferred_preferences} />
+            <DetailRow
+              label="Custom Features"
+              value={request.preferred_preferences}
+            />
           )}
           {(request.budget_min || request.budget_max) && (
             <DetailRow
@@ -558,6 +607,34 @@ export default function RequestDetailScreen() {
             />
           )}
         </View>
+
+        {/* 🔧 NEW: Reference Images Section */}
+        {getImagesArray(request.reference_images).length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Reference Images</Text>
+            <View style={styles.imageGrid}>
+              {getImagesArray(request.reference_images).map(
+                (image: string, index: number) => (
+                  <TouchableOpacity
+                    key={index}
+                    style={styles.imageContainer}
+                    onPress={() => setPreviewImage(image)}
+                    activeOpacity={0.8}
+                  >
+                    <Image source={{ uri: image }} style={styles.gridImage} />
+                    <View style={styles.imageOverlay}>
+                      <Ionicons
+                        name="expand-outline"
+                        size={20}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                  </TouchableOpacity>
+                ),
+              )}
+            </View>
+          </View>
+        )}
 
         {request.additional_notes && (
           <View style={styles.section}>
@@ -931,7 +1008,7 @@ const styles = StyleSheet.create({
   },
   actionBar: {
     flexDirection: "row",
-    flexWrap: "wrap", // 🔧 Allows buttons to wrap to the next line
+    flexWrap: "wrap",
     padding: 20,
     backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
@@ -971,15 +1048,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter-SemiBold",
     color: "#FFFFFF",
   },
-  uploadBtn: {
-    flex: 1,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 16,
-    borderRadius: 30,
-    backgroundColor: "#22B8B2",
-  },
   cancelBtn: {
     flex: 1,
     flexDirection: "row",
@@ -1011,8 +1079,6 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   btnDisabled: { opacity: 0.6 },
-
-  // 🔧 NEW: Styles for the View AR button layout
   viewArBtn: {
     flex: 1,
     flexDirection: "row",
@@ -1023,9 +1089,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#22B8B2",
   },
   wideBtn: {
-    width: "100%", // 🔧 Forces the button to the next line and takes full width
+    width: "100%",
   },
-
   submittedDesignPlaceholder: {
     width: "100%",
     height: 180,

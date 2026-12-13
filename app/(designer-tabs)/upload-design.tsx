@@ -1,35 +1,64 @@
-import React, { useState, useEffect, useRef } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
   Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
-import api from "../../utils/api";
-import { useAuthStore } from "../../store/authStore";
 import StickyHeader from "../../components/StickyHeader";
 import CustomDropdown from "../../components/auth/CustomDropdown";
+import { useAuthStore } from "../../store/authStore";
+import api from "../../utils/api";
 
-// 🔧 NEW: Extract initial state to a constant for easy resetting
+const HOUSE_TYPES = ["Bungalow", "Two-Storey", "Duplex", "Studio"];
+const HOUSE_STYLES = [
+  "Modern",
+  "Ranch",
+  "Mid-Century Modern",
+  "Cape Cod",
+  "Tudor",
+  "Mediterranean",
+  "Contemporary",
+  "Colonial",
+  "Log Home",
+];
+const SPATIAL_REQUIREMENTS = [
+  "Sleeping Areas",
+  "Bathroom/Toilet Areas",
+  "Living & Dining Spaces",
+  "Kitchen Areas",
+  "Service/Utility Spaces",
+  "Outdoor/Transition Spaces",
+];
+const DESIGN_PREFERENCES = [
+  "Modern Minimalist",
+  "Open Floor Plan",
+  "Natural Lighting",
+  "Functional Layout",
+];
+
 const INITIAL_FORM_DATA = {
   project_title: "",
   cover_images: [] as string[],
   design_file: "",
   house_type: "",
+  house_style: "",
   num_storeys: "1",
   num_rooms: "1",
   design_style: "",
   floor_area: "",
+  spatial_requirements: [] as string[],
+  design_preferences: [] as string[],
   budget_min: "",
   budget_max: "",
   price_min: "",
@@ -55,25 +84,18 @@ export default function UploadDesignScreen() {
   const [uploadingDesignFile, setUploadingDesignFile] = useState(false);
 
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
-
-  // 🔧 NEW: Ref to control the ScrollView
   const scrollViewRef = useRef<ScrollView>(null);
-
   const prevIsEditing = useRef(isEditing);
 
   useEffect(() => {
-    // Only reset the form if we transitioned from editing (true) to creating new (false)
-    // This prevents calling setState on the initial mount, which causes the cascade warning
     if (prevIsEditing.current === true && isEditing === false) {
       setFormData(INITIAL_FORM_DATA);
     }
     prevIsEditing.current = isEditing;
   }, [isEditing]);
 
-  // 🔧 NEW: Scroll to top when the form is ready (handles both new design mount and edit data load)
   useEffect(() => {
     if (!initialLoading) {
-      // Small timeout ensures the layout has fully rendered before scrolling
       setTimeout(() => {
         scrollViewRef.current?.scrollTo({ y: 0, animated: false });
       }, 50);
@@ -83,27 +105,13 @@ export default function UploadDesignScreen() {
   const getDisplayLabel = (value: string, options: string[]): string => {
     if (!value) return "";
     const found = options.find(
-      (opt) => opt.toLowerCase().replace(/[-\s]/g, "_") === value,
+      (opt) =>
+        opt.toLowerCase().replace(/[-\s]/g, "_") ===
+        value.toLowerCase().replace(/[-\s]/g, "_"),
     );
     return found || "";
   };
 
-  const houseTypeOptions = [
-    "Single Detached",
-    "Duplex",
-    "Townhouse",
-    "Bungalow",
-    "Condo Unit",
-  ];
-  const designStyleOptions = [
-    "Modern",
-    "Minimalist",
-    "Tropical",
-    "Industrial",
-    "Scandinavian",
-    "Traditional Filipino",
-    "Other",
-  ];
   const lotClassificationOptions = ["Interior Lot", "Corner Lot", "Cul-de-sac"];
   const zoningTypeOptions = [
     "Residential",
@@ -135,10 +143,21 @@ export default function UploadDesignScreen() {
                 : [],
             design_file: data.design_file || "",
             house_type: data.house_type || "",
+            house_style: data.house_style || data.design_style || "",
             num_storeys: data.num_storeys?.toString() || "1",
             num_rooms: data.num_rooms?.toString() || "1",
             design_style: data.design_style || "",
             floor_area: data.floor_area?.toString() || "",
+            spatial_requirements: Array.isArray(data.spatial_requirements)
+              ? data.spatial_requirements
+              : typeof data.spatial_requirements === "string"
+                ? JSON.parse(data.spatial_requirements)
+                : [],
+            design_preferences: Array.isArray(data.design_preferences)
+              ? data.design_preferences
+              : typeof data.design_preferences === "string"
+                ? JSON.parse(data.design_preferences)
+                : [],
             budget_min: data.budget_min?.toString() || "",
             budget_max: data.budget_max?.toString() || "",
             price_min: data.price_min?.toString() || "",
@@ -172,6 +191,20 @@ export default function UploadDesignScreen() {
 
   const updateField = (field: string, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const toggleArrayItem = (
+    field: "spatial_requirements" | "design_preferences",
+    item: string,
+  ) => {
+    setFormData((prev) => {
+      const current = prev[field];
+      if (current.includes(item)) {
+        return { ...prev, [field]: current.filter((i) => i !== item) };
+      } else {
+        return { ...prev, [field]: [...current, item] };
+      }
+    });
   };
 
   const uploadFileToBackend = async (
@@ -297,16 +330,16 @@ export default function UploadDesignScreen() {
       Alert.alert("Error", "Please enter a project title.");
       return false;
     }
+    if (!formData.house_type || !formData.house_style) {
+      Alert.alert("Error", "Please select house type and house style.");
+      return false;
+    }
     if (
       !formData.floor_area ||
       !formData.lot_area_min ||
       !formData.lot_area_max
     ) {
       Alert.alert("Error", "Please fill in all area specifications.");
-      return false;
-    }
-    if (!formData.house_type || !formData.design_style) {
-      Alert.alert("Error", "Please select house type and design style.");
       return false;
     }
     if (formData.cover_images.length === 0) {
@@ -324,33 +357,80 @@ export default function UploadDesignScreen() {
     if (!validateForm()) return;
     setLoading(true);
     try {
-      const payload = {
-        ...formData,
-        floor_area: parseFloat(formData.floor_area),
-        lot_area_min: parseFloat(formData.lot_area_min),
-        lot_area_max: parseFloat(formData.lot_area_max),
-        num_storeys: parseInt(formData.num_storeys),
-        num_rooms: parseInt(formData.num_rooms),
-        budget_min: formData.budget_min
-          ? parseFloat(formData.budget_min)
-          : null,
-        budget_max: formData.budget_max
-          ? parseFloat(formData.budget_max)
-          : null,
-        price_min: formData.price_min ? parseFloat(formData.price_min) : null,
-        price_max: formData.price_max ? parseFloat(formData.price_max) : null,
-        lot_classification: formData.lot_classification || null,
-        zoning_type: formData.zoning_type || null,
-      };
+      const payload = new FormData();
+
+      payload.append("project_title", formData.project_title);
+
+      // 🔧 FIX: Append cover_images and design_file to the payload!
+      if (formData.cover_images.length > 0) {
+        payload.append("cover_images", JSON.stringify(formData.cover_images));
+      }
+      if (formData.design_file) {
+        payload.append("design_file", formData.design_file);
+      }
+
+      payload.append(
+        "house_type",
+        formData.house_type.toLowerCase().replace(/[-\s]/g, "_"),
+      );
+      payload.append(
+        "house_style",
+        formData.house_style.toLowerCase().replace(/[-\s]/g, "_"),
+      );
+      payload.append("num_storeys", formData.num_storeys);
+      payload.append("num_rooms", formData.num_rooms);
+      payload.append("floor_area", formData.floor_area);
+      payload.append("lot_area_min", formData.lot_area_min);
+      payload.append("lot_area_max", formData.lot_area_max);
+
+      if (formData.spatial_requirements.length > 0) {
+        payload.append(
+          "spatial_requirements",
+          JSON.stringify(formData.spatial_requirements),
+        );
+      }
+      if (formData.design_preferences.length > 0) {
+        payload.append(
+          "design_preferences",
+          JSON.stringify(formData.design_preferences),
+        );
+      }
+
+      if (formData.budget_min)
+        payload.append("budget_min", formData.budget_min);
+      if (formData.budget_max)
+        payload.append("budget_max", formData.budget_max);
+      if (formData.price_min) payload.append("price_min", formData.price_min);
+      if (formData.price_max) payload.append("price_max", formData.price_max);
+
+      if (formData.lot_classification) {
+        payload.append(
+          "lot_classification",
+          formData.lot_classification.toLowerCase().replace(/[-\s]/g, "_"),
+        );
+      }
+      if (formData.terrain_types.length > 0) {
+        payload.append("terrain_types", JSON.stringify(formData.terrain_types));
+      }
+      if (formData.zoning_type) {
+        payload.append(
+          "zoning_type",
+          formData.zoning_type.toLowerCase().replace("-", "_"),
+        );
+      }
+
+      payload.append("is_active", formData.is_active.toString());
 
       if (isEditing) {
-        await api.patch(`projects/designer/designs/${designId}/`, payload);
+        await api.patch(`projects/designer/designs/${designId}/`, payload, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
         Alert.alert("Success", "Design updated successfully!");
       } else {
-        await api.post("projects/designer/designs/", payload);
+        await api.post("projects/designer/designs/", payload, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
         Alert.alert("Success", "Design published successfully!");
-
-        // Explicitly reset the form to a clean state after successful creation
         setFormData(INITIAL_FORM_DATA);
       }
 
@@ -363,6 +443,36 @@ export default function UploadDesignScreen() {
       setLoading(false);
     }
   };
+
+  const renderCheckboxGroup = (
+    label: string,
+    options: string[],
+    selected: string[],
+    field: "spatial_requirements" | "design_preferences",
+  ) => (
+    <View style={styles.checkboxGroupContainer}>
+      <Text style={styles.label}>{label}</Text>
+      {options.map((option) => (
+        <TouchableOpacity
+          key={option}
+          style={styles.checkboxItem}
+          onPress={() => toggleArrayItem(field, option)}
+        >
+          <View
+            style={[
+              styles.checkbox,
+              selected.includes(option) && styles.checkboxChecked,
+            ]}
+          >
+            {selected.includes(option) && (
+              <Ionicons name="checkmark" size={14} color="#FFF" />
+            )}
+          </View>
+          <Text style={styles.checkboxLabel}>{option}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
 
   if (initialLoading) {
     return (
@@ -403,13 +513,11 @@ export default function UploadDesignScreen() {
         <View style={{ width: 32 }} />
       </View>
 
-      {/* 🔧 UPDATED: Added ref to ScrollView */}
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cover Images Grid Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Cover Images *</Text>
           <Text style={styles.helperText}>
@@ -453,7 +561,6 @@ export default function UploadDesignScreen() {
           </View>
         </View>
 
-        {/* 3D Design File Section */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>3D Design File (.glb) *</Text>
           <Text style={styles.helperText}>
@@ -497,7 +604,6 @@ export default function UploadDesignScreen() {
           )}
         </View>
 
-        {/* Project Title */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Project Information</Text>
           <Text style={styles.label}>Project Title *</Text>
@@ -509,33 +615,25 @@ export default function UploadDesignScreen() {
           />
         </View>
 
-        {/* Design Specifications */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Specifications</Text>
+
           <Text style={styles.label}>House Type *</Text>
           <CustomDropdown
             label=""
-            options={houseTypeOptions}
-            selectedValue={getDisplayLabel(
-              formData.house_type,
-              houseTypeOptions,
-            )}
-            onSelect={(val: string) =>
-              updateField("house_type", val.toLowerCase().replace(" ", "_"))
-            }
+            options={HOUSE_TYPES}
+            selectedValue={formData.house_type}
+            onSelect={(val: string) => updateField("house_type", val)}
           />
-          <Text style={styles.label}>Design Style *</Text>
+
+          <Text style={styles.label}>House Style *</Text>
           <CustomDropdown
             label=""
-            options={designStyleOptions}
-            selectedValue={getDisplayLabel(
-              formData.design_style,
-              designStyleOptions,
-            )}
-            onSelect={(val: string) =>
-              updateField("design_style", val.toLowerCase().replace(" ", "_"))
-            }
+            options={HOUSE_STYLES}
+            selectedValue={formData.house_style}
+            onSelect={(val: string) => updateField("house_style", val)}
           />
+
           <View style={styles.smallFieldsRow}>
             <View style={styles.smallField}>
               <Text style={styles.label}>No. of Storeys</Text>
@@ -556,6 +654,7 @@ export default function UploadDesignScreen() {
               />
             </View>
           </View>
+
           <Text style={styles.label}>Floor Area (sqm) *</Text>
           <TextInput
             style={styles.input}
@@ -564,9 +663,22 @@ export default function UploadDesignScreen() {
             onChangeText={(v: string) => updateField("floor_area", v)}
             keyboardType="number-pad"
           />
+
+          {renderCheckboxGroup(
+            "Spatial Requirements",
+            SPATIAL_REQUIREMENTS,
+            formData.spatial_requirements,
+            "spatial_requirements",
+          )}
+
+          {renderCheckboxGroup(
+            "Design Preferences",
+            DESIGN_PREFERENCES,
+            formData.design_preferences,
+            "design_preferences",
+          )}
         </View>
 
-        {/* Design Price */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Price (₱)</Text>
           <Text style={styles.helperText}>
@@ -592,7 +704,6 @@ export default function UploadDesignScreen() {
           </View>
         </View>
 
-        {/* Estimated Construction Budget */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>
             Estimated Construction Budget (Optional)
@@ -616,7 +727,6 @@ export default function UploadDesignScreen() {
           </View>
         </View>
 
-        {/* Lot Information */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Lot Information</Text>
           <Text style={styles.label}>Lot Area Range (sqm) *</Text>
@@ -637,6 +747,7 @@ export default function UploadDesignScreen() {
               keyboardType="number-pad"
             />
           </View>
+
           <Text style={styles.label}>Lot Classification</Text>
           <CustomDropdown
             label=""
@@ -648,10 +759,11 @@ export default function UploadDesignScreen() {
             onSelect={(val: string) =>
               updateField(
                 "lot_classification",
-                val.toLowerCase().replace(/[-\s]/g, "_"),
+                val.toLowerCase().replace(/[-\s]/g, "_"), // 🔧 FIX: Converts "Interior Lot" to "interior_lot"
               )
             }
           />
+
           <Text style={styles.label}>Terrain Type</Text>
           <View style={styles.terrainOptions}>
             {terrainOptions.map((terrain) => (
@@ -676,6 +788,7 @@ export default function UploadDesignScreen() {
               </TouchableOpacity>
             ))}
           </View>
+
           <Text style={styles.label}>Zoning Type</Text>
           <CustomDropdown
             label=""
@@ -684,13 +797,13 @@ export default function UploadDesignScreen() {
               formData.zoning_type,
               zoningTypeOptions,
             )}
-            onSelect={(val: string) =>
-              updateField("zoning_type", val.toLowerCase().replace("-", "_"))
+            onSelect={
+              (val: string) =>
+                updateField("zoning_type", val.toLowerCase().replace("-", "_")) // 🔧 FIX: Converts "Mixed-Use" to "mixed_use"
             }
           />
         </View>
 
-        {/* Active Toggle */}
         <View style={styles.section}>
           <TouchableOpacity
             style={styles.toggleRow}
@@ -723,7 +836,6 @@ export default function UploadDesignScreen() {
         <View style={{ height: 120 }} />
       </ScrollView>
 
-      {/* Submit Button */}
       <View style={styles.submitBar}>
         <TouchableOpacity
           style={[styles.submitBtn, loading && styles.btnDisabled]}
@@ -805,7 +917,6 @@ const styles = StyleSheet.create({
     color: "#111827",
     backgroundColor: "#F9FAFB",
   },
-
   coverImagesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -847,7 +958,6 @@ const styles = StyleSheet.create({
     color: "#22B8B2",
     marginTop: 4,
   },
-
   filePreviewRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   fileIconBox: {
     width: 60,
@@ -966,4 +1076,33 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   btnDisabled: { opacity: 0.6 },
+  checkboxGroupContainer: {
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  checkboxItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderWidth: 2,
+    borderColor: "#1F3A5F",
+    borderRadius: 4,
+    marginRight: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: "#22B8B2",
+    borderColor: "#22B8B2",
+  },
+  checkboxLabel: {
+    fontSize: 14,
+    fontFamily: "Inter-Regular",
+    color: "#111827",
+    flex: 1,
+  },
 });

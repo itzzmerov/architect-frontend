@@ -1,20 +1,20 @@
-import React, { useState, useEffect } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import api from "../../../utils/api";
 import { useAuthStore } from "../../../store/authStore";
+import api from "../../../utils/api";
 import { formatBudget } from "../../../utils/formatters";
 
 export default function DesignerDesignDetailScreen() {
@@ -27,7 +27,6 @@ export default function DesignerDesignDetailScreen() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // 🔧 FIX: Move data fetching logic inside useEffect with an isMounted flag
   useEffect(() => {
     let isMounted = true;
 
@@ -52,15 +51,29 @@ export default function DesignerDesignDetailScreen() {
     fetchDesign();
 
     return () => {
-      isMounted = false; // Cleanup to prevent state updates on unmounted component
+      isMounted = false;
     };
   }, [id]);
 
-  // 🔧 NEW: Carousel logic for multiple cover images (10-second interval)
+  const getArrayData = (val: any) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
   useEffect(() => {
+    const parsedImages = getArrayData(design?.cover_images);
     const images =
-      Array.isArray(design?.cover_images) && design.cover_images.length > 0
-        ? design.cover_images
+      parsedImages.length > 0
+        ? parsedImages
         : design?.cover_image
           ? [design.cover_image]
           : [];
@@ -68,7 +81,7 @@ export default function DesignerDesignDetailScreen() {
     if (images.length > 1) {
       const interval = setInterval(() => {
         setCurrentIndex((prev) => (prev + 1) % images.length);
-      }, 10000); // 10 seconds
+      }, 10000);
       return () => clearInterval(interval);
     }
   }, [design]);
@@ -80,7 +93,6 @@ export default function DesignerDesignDetailScreen() {
     });
   };
 
-  // 🔧 FIX: Update local state directly instead of re-fetching to prevent cascading renders
   const handleToggleActive = async () => {
     if (!design) return;
     const newIsActive = !design.is_active;
@@ -92,13 +104,29 @@ export default function DesignerDesignDetailScreen() {
       });
       Alert.alert("Success", `Design marked as ${newStatus}.`);
 
-      // Update local state immediately
       setDesign((prev: any) =>
         prev ? { ...prev, is_active: newIsActive } : null,
       );
     } catch (error) {
       console.error("Toggle error:", error);
       Alert.alert("Error", "Failed to update design status.");
+    }
+  };
+
+  const handleViewAR = () => {
+    if (design.design_file) {
+      router.push({
+        pathname: "/(designer-tabs)/view-ar",
+        params: {
+          modelUrl: design.design_file,
+          projectTitle: design.project_title,
+        },
+      });
+    } else {
+      Alert.alert(
+        "No 3D Model",
+        "Please edit the design to upload a .glb file first.",
+      );
     }
   };
 
@@ -122,10 +150,9 @@ export default function DesignerDesignDetailScreen() {
     );
   }
 
-  // Support both old single cover_image and new multiple cover_images
   const images =
-    Array.isArray(design.cover_images) && design.cover_images.length > 0
-      ? design.cover_images
+    getArrayData(design.cover_images).length > 0
+      ? getArrayData(design.cover_images)
       : design.cover_image
         ? [design.cover_image]
         : [];
@@ -160,7 +187,7 @@ export default function DesignerDesignDetailScreen() {
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {/* 🔧 UPDATED: Cover Image Carousel with Prev/Next Buttons */}
+        {/* 🔧 UPDATED: Prominent Cover Image Carousel */}
         <View style={styles.coverContainer}>
           {images.length > 0 ? (
             <>
@@ -175,7 +202,6 @@ export default function DesignerDesignDetailScreen() {
                 />
               </TouchableOpacity>
 
-              {/* 🔧 NEW: Prev/Next Buttons (only show if > 1 image) */}
               {images.length > 1 && (
                 <>
                   <TouchableOpacity
@@ -209,7 +235,6 @@ export default function DesignerDesignDetailScreen() {
             </View>
           )}
 
-          {/* Pagination dots for multiple images */}
           {images.length > 1 && (
             <View style={styles.paginationContainer}>
               {images.map((_: any, idx: number) => (
@@ -225,7 +250,6 @@ export default function DesignerDesignDetailScreen() {
           )}
         </View>
 
-        {/* Status Badge */}
         <View style={styles.statusContainer}>
           {design.is_sold ? (
             <View style={[styles.statusBadge, styles.soldBadge]}>
@@ -258,44 +282,49 @@ export default function DesignerDesignDetailScreen() {
           )}
         </View>
 
-        {/* Title */}
         <View style={styles.section}>
           <Text style={styles.designTitle}>{design.project_title}</Text>
         </View>
 
-        {/* 3D Design File Section */}
-        {design.design_file && (
+        {/* 🔧 UPDATED: Prominent 3D Design File Preview Card */}
+        {design.design_file ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>3D Design File</Text>
-            <View style={styles.filePreviewRow}>
-              <View style={styles.fileIconBox}>
-                <Ionicons name="cube" size={32} color="#22B8B2" />
+            <View style={styles.filePreviewCard}>
+              <View style={styles.fileIconBoxLarge}>
+                <Ionicons name="cube" size={48} color="#22B8B2" />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fileNameText} numberOfLines={1}>
-                  {design.design_file.split("/").pop() || "3D Model.glb"}
+              <Text style={styles.fileNameTextLarge} numberOfLines={2}>
+                {design.design_file.split("/").pop() || "3D Model.glb"}
+              </Text>
+              <TouchableOpacity
+                style={styles.viewArBtnLarge}
+                onPress={handleViewAR}
+              >
+                <Ionicons name="cube" size={20} color="#FFFFFF" />
+                <Text style={styles.viewArBtnTextLarge}>View in AR</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>3D Design File</Text>
+            <View style={styles.filePreviewCard}>
+              <Ionicons name="alert-circle-outline" size={48} color="#9CA3AF" />
+              <Text style={styles.noFileText}>No 3D model uploaded yet.</Text>
+              <TouchableOpacity
+                style={styles.editBtnOutline}
+                onPress={handleEdit}
+              >
+                <Ionicons name="create-outline" size={16} color="#22B8B2" />
+                <Text style={styles.editBtnOutlineText}>
+                  Edit Design to Upload
                 </Text>
-                <TouchableOpacity
-                  style={styles.viewArBtn}
-                  onPress={() => {
-                    router.push({
-                      pathname: "/(designer-tabs)/view-ar",
-                      params: {
-                        modelUrl: design.design_file,
-                        projectTitle: design.project_title,
-                      },
-                    });
-                  }}
-                >
-                  <Ionicons name="cube" size={16} color="#FFFFFF" />
-                  <Text style={styles.viewArBtnText}>View in AR</Text>
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             </View>
           </View>
         )}
 
-        {/* Sale Information Section */}
         {design.is_sold && design.sold_to_name && (
           <View style={[styles.section, styles.soldSection]}>
             <Text style={styles.sectionTitle}>Sale Information</Text>
@@ -320,14 +349,25 @@ export default function DesignerDesignDetailScreen() {
           </View>
         )}
 
-        {/* Design Specifications */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Specifications</Text>
           <View style={styles.specsGrid}>
             <SpecItem
               icon="home-outline"
               label="House Type"
-              value={design.house_type_display}
+              value={
+                design.house_type_display ||
+                design.house_type?.replace(/_/g, " ")
+              }
+            />
+            <SpecItem
+              icon="color-palette-outline"
+              label="House Style"
+              value={
+                design.house_style_display ||
+                design.house_style?.replace(/_/g, " ") ||
+                design.design_style_display
+              }
             />
             <SpecItem
               icon="layers-outline"
@@ -340,19 +380,43 @@ export default function DesignerDesignDetailScreen() {
               value={design.num_rooms.toString()}
             />
             <SpecItem
-              icon="color-palette-outline"
-              label="Style"
-              value={design.design_style_display}
-            />
-            <SpecItem
               icon="resize-outline"
               label="Floor Area"
               value={`${design.floor_area} sqm`}
             />
           </View>
+
+          {getArrayData(design.spatial_requirements).length > 0 && (
+            <>
+              <Text style={styles.subLabel}>Spatial Requirements</Text>
+              <View style={styles.terrainTags}>
+                {getArrayData(design.spatial_requirements).map(
+                  (req: string, index: number) => (
+                    <View key={index} style={styles.terrainTag}>
+                      <Text style={styles.terrainTagText}>{req}</Text>
+                    </View>
+                  ),
+                )}
+              </View>
+            </>
+          )}
         </View>
 
-        {/* Budget */}
+        {getArrayData(design.design_preferences).length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Design Preferences</Text>
+            <View style={styles.terrainTags}>
+              {getArrayData(design.design_preferences).map(
+                (pref: string, index: number) => (
+                  <View key={index} style={styles.terrainTag}>
+                    <Text style={styles.terrainTagText}>{pref}</Text>
+                  </View>
+                ),
+              )}
+            </View>
+          </View>
+        )}
+
         {design.budget_min && design.budget_max && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Estimated Budget</Text>
@@ -366,7 +430,6 @@ export default function DesignerDesignDetailScreen() {
           </View>
         )}
 
-        {/* Lot Information */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Lot Information</Text>
           <View style={styles.specsGrid}>
@@ -395,11 +458,13 @@ export default function DesignerDesignDetailScreen() {
             <>
               <Text style={styles.subLabel}>Suitable Terrain</Text>
               <View style={styles.terrainTags}>
-                {design.terrain_types.map((terrain: string, index: number) => (
-                  <View key={index} style={styles.terrainTag}>
-                    <Text style={styles.terrainTagText}>{terrain}</Text>
-                  </View>
-                ))}
+                {getArrayData(design.terrain_types).map(
+                  (terrain: string, index: number) => (
+                    <View key={index} style={styles.terrainTag}>
+                      <Text style={styles.terrainTagText}>{terrain}</Text>
+                    </View>
+                  ),
+                )}
               </View>
             </>
           )}
@@ -408,7 +473,7 @@ export default function DesignerDesignDetailScreen() {
         <View style={{ height: 120 }} />
       </ScrollView>
 
-      {/* Action Bar - Only show if NOT sold */}
+      {/* 🔧 UPDATED: Action Bar with quick-access View AR button */}
       {!design.is_sold && (
         <View style={styles.actionBar}>
           <TouchableOpacity
@@ -424,17 +489,27 @@ export default function DesignerDesignDetailScreen() {
               color="#FFFFFF"
             />
             <Text style={styles.toggleBtnText}>
-              {design.is_active ? "Hide from Clients" : "Show to Clients"}
+              {design.is_active ? "Hide" : "Show"}
             </Text>
           </TouchableOpacity>
+
+          {design.design_file && (
+            <TouchableOpacity
+              style={styles.viewArBtnAction}
+              onPress={handleViewAR}
+            >
+              <Ionicons name="cube" size={20} color="#FFFFFF" />
+              <Text style={styles.viewArBtnActionText}>View AR</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity style={styles.editBtnLarge} onPress={handleEdit}>
             <Ionicons name="create-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.editBtnLargeText}>Edit Design</Text>
+            <Text style={styles.editBtnLargeText}>Edit</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Image Preview Modal */}
       <Modal
         visible={!!previewImage}
         transparent
@@ -514,11 +589,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 
-  // 🔧 NEW: Carousel button styles
   carouselButton: {
     position: "absolute",
     top: "50%",
-    marginTop: -16, // Half of height (32) to center vertically
+    marginTop: -16,
     left: 12,
     width: 32,
     height: 32,
@@ -532,7 +606,6 @@ const styles = StyleSheet.create({
     right: 12,
   },
 
-  // Pagination dot styles for the carousel
   paginationContainer: {
     position: "absolute",
     bottom: 12,
@@ -697,7 +770,9 @@ const styles = StyleSheet.create({
     fontFamily: "Inter-SemiBold",
     color: "#FFFFFF",
   },
-  editBtnLarge: {
+
+  // 🔧 NEW: Action Bar View AR Button
+  viewArBtnAction: {
     flex: 1,
     flexDirection: "row",
     justifyContent: "center",
@@ -705,6 +780,22 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 30,
     backgroundColor: "#1F3A5F",
+    gap: 8,
+  },
+  viewArBtnActionText: {
+    fontSize: 13,
+    fontFamily: "Inter-SemiBold",
+    color: "#FFFFFF",
+  },
+
+  editBtnLarge: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 16,
+    borderRadius: 30,
+    backgroundColor: "#22B8B2",
     gap: 8,
   },
   editBtnLargeText: {
@@ -722,38 +813,74 @@ const styles = StyleSheet.create({
   previewCloseBtn: { position: "absolute", top: 50, right: 20, zIndex: 10 },
   previewImage: { width: "100%", height: "80%" },
 
-  // Styles for the 3D Model File Preview
-  filePreviewRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  fileIconBox: {
-    width: 60,
-    height: 60,
-    borderRadius: 8,
-    backgroundColor: "#F0FDFA",
-    justifyContent: "center",
+  // 🔧 NEW: Prominent 3D File Preview Card Styles
+  filePreviewCard: {
     alignItems: "center",
+    padding: 24,
+    backgroundColor: "#F0FDFA",
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#22B8B2",
+    borderStyle: "dashed",
   },
-  fileNameText: {
-    fontSize: 14,
+  fileIconBoxLarge: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  fileNameTextLarge: {
+    fontSize: 16,
     fontFamily: "Inter-SemiBold",
     color: "#111827",
-    marginBottom: 8,
+    textAlign: "center",
+    marginBottom: 20,
+    width: "100%",
   },
-  viewArBtn: {
+  viewArBtnLarge: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#22B8B2",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    gap: 6,
-    alignSelf: "flex-start",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+    gap: 8,
+    width: "100%",
   },
-  viewArBtnText: {
-    fontSize: 12,
+  viewArBtnTextLarge: {
+    fontSize: 16,
     fontFamily: "Inter-SemiBold",
     color: "#FFFFFF",
+  },
+  noFileText: {
+    fontSize: 14,
+    fontFamily: "Inter-Regular",
+    color: "#6B7280",
+    marginBottom: 16,
+  },
+  editBtnOutline: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#22B8B2",
+    gap: 6,
+  },
+  editBtnOutlineText: {
+    fontSize: 14,
+    fontFamily: "Inter-SemiBold",
+    color: "#22B8B2",
   },
 });

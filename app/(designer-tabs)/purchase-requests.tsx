@@ -1,21 +1,21 @@
-import React, { useState, useCallback } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
   Alert,
+  Image,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import api from "../../utils/api";
-import { useAuthStore } from "../../store/authStore";
 import StickyHeader from "../../components/StickyHeader";
+import { useAuthStore } from "../../store/authStore";
+import api from "../../utils/api";
 
 const formatK = (val: number | null | undefined): string => {
   if (val == null || val === 0) return "0";

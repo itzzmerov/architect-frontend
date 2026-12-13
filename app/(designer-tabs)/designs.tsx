@@ -1,21 +1,21 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
-  RefreshControl,
   Alert,
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import api from "../../utils/api";
-import { useAuthStore } from "../../store/authStore";
 import StickyHeader from "../../components/StickyHeader";
+import { useAuthStore } from "../../store/authStore";
+import api from "../../utils/api";
 
 // 🔧 NEW: Helper function to format price as requested
 const formatK = (val: number | null | undefined): string => {
