@@ -2,7 +2,7 @@
   "expo": {
     "name": "ARchitect",
     "slug": "architect",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/logo-solid.png",
     "scheme": "architect",
@@ -12,7 +12,7 @@
     "ios": {
       "bundleIdentifier": "com.digidev.architect",
       "supportsTablet": true,
-      "buildNumber": "1.0.0",
+      "buildNumber": "1.0.2",
       "infoPlist": {
         "UIStatusBarStyle": "UIStatusBarStyleDarkContent",
         "NSCameraUsageDescription": "Allow ARchitect to access your camera to display Augmented Reality models.",
