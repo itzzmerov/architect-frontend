@@ -350,23 +350,13 @@ export default function ClientDesignsScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* 🔧 UPDATED: Enhanced Empty State for Filtered Results */}
         {designs.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="search-outline" size={64} color="#D1D5DB" />
-            <Text style={styles.emptyTitle}>No Pre-Made Designs Found</Text>
+            <Ionicons name="grid-outline" size={64} color="#D1D5DB" />
+            <Text style={styles.emptyTitle}>No designs available</Text>
             <Text style={styles.emptySubtitle}>
-              We couldn`t find any designs matching your current filters. Try
-              adjusting your criteria or clear them to see all available
-              designs.
+              Check back later or adjust your filters
             </Text>
-            <TouchableOpacity
-              style={styles.clearFiltersBtn}
-              onPress={resetFilters}
-            >
-              <Ionicons name="refresh-outline" size={16} color="#22B8B2" />
-              <Text style={styles.clearFiltersBtnText}>Clear All Filters</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.designsGrid}>
@@ -612,13 +602,10 @@ const styles = StyleSheet.create({
   filterBtn: { padding: 8 },
   scrollView: { flex: 1 },
   scrollContent: { padding: 20 },
-
-  // 🔧 UPDATED: Enhanced Empty State Styles
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 60,
-    paddingHorizontal: 20,
   },
   emptyTitle: {
     fontSize: 18,
@@ -626,31 +613,12 @@ const styles = StyleSheet.create({
     color: "#111827",
     marginTop: 16,
     marginBottom: 8,
-    textAlign: "center",
   },
   emptySubtitle: {
     fontSize: 14,
     fontFamily: "Inter-Regular",
     color: "#6B7280",
     textAlign: "center",
-    marginBottom: 24,
-    lineHeight: 20,
-  },
-  clearFiltersBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F0FDFA",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#22B8B2",
-    gap: 8,
-  },
-  clearFiltersBtnText: {
-    fontSize: 14,
-    fontFamily: "Inter-SemiBold",
-    color: "#22B8B2",
   },
 
   designsGrid: {

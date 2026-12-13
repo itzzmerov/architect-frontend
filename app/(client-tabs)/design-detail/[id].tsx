@@ -1,21 +1,21 @@
-import React, { useState, useEffect } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import api from "../../../utils/api";
 import { useAuthStore } from "../../../store/authStore";
+import api from "../../../utils/api";
 import { formatBudget } from "../../../utils/formatters";
 
 // Helper function to format price (e.g., 6K, 6.5K, 999)
@@ -38,6 +38,21 @@ export default function DesignDetailScreen() {
   const [purchaseMessage, setPurchaseMessage] = useState("");
   const [isRequesting, setIsRequesting] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  // 🔧 NEW: Helper to safely parse arrays that might be stored as JSON strings
+  const getArrayData = (val: any) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -67,11 +82,12 @@ export default function DesignDetailScreen() {
     };
   }, [id]);
 
-  // 🔧 NEW: Carousel logic for multiple cover images (5-second interval)
   useEffect(() => {
+    // 🔧 UPDATED: Safely parse cover_images to handle potential JSON string returns
+    const parsedImages = getArrayData(design?.cover_images);
     const images =
-      Array.isArray(design?.cover_images) && design.cover_images.length > 0
-        ? design.cover_images
+      parsedImages.length > 0
+        ? parsedImages
         : design?.cover_image
           ? [design.cover_image]
           : [];
@@ -88,10 +104,9 @@ export default function DesignDetailScreen() {
     if (design?.designer) {
       try {
         // 🔧 UPDATED: Safely get the first cover image for the chat payload
+        const parsedImages = getArrayData(design.cover_images);
         const coverImg =
-          Array.isArray(design.cover_images) && design.cover_images.length > 0
-            ? design.cover_images[0]
-            : design.cover_image;
+          parsedImages.length > 0 ? parsedImages[0] : design.cover_image;
 
         const sharePayload = {
           id: design.id,
@@ -178,10 +193,10 @@ export default function DesignDetailScreen() {
     );
   }
 
-  // Support both old single cover_image and new multiple cover_images
+  // 🔧 UPDATED: Safely parse cover_images for the main render
   const images =
-    Array.isArray(design.cover_images) && design.cover_images.length > 0
-      ? design.cover_images
+    getArrayData(design.cover_images).length > 0
+      ? getArrayData(design.cover_images)
       : design.cover_image
         ? [design.cover_image]
         : [];
@@ -200,7 +215,6 @@ export default function DesignDetailScreen() {
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {/* 🔧 UPDATED: Cover Image Carousel with Prev/Next Buttons */}
         <View style={styles.coverContainer}>
           {!design.is_sold && (design.price_min || design.price_max) && (
             <View style={styles.priceBadge}>
@@ -223,7 +237,6 @@ export default function DesignDetailScreen() {
                 />
               </TouchableOpacity>
 
-              {/* 🔧 NEW: Prev/Next Buttons (only show if > 1 image) */}
               {images.length > 1 && (
                 <>
                   <TouchableOpacity
@@ -263,7 +276,6 @@ export default function DesignDetailScreen() {
             </View>
           )}
 
-          {/* Pagination dots for multiple images */}
           {images.length > 1 && (
             <View style={styles.paginationContainer}>
               {images.map((_: any, idx: number) => (
@@ -309,45 +321,64 @@ export default function DesignDetailScreen() {
           <Text style={styles.designTitle}>{design.project_title}</Text>
         </View>
 
-        {/* 3D Design File Section */}
-        {design.design_file && (
+        {/* 🔧 UPDATED: Prominent 3D Design File Preview Card */}
+        {design.design_file ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>3D Design File</Text>
-            <View style={styles.filePreviewRow}>
-              <View style={styles.fileIconBox}>
-                <Ionicons name="cube" size={32} color="#22B8B2" />
+            <View style={styles.filePreviewCard}>
+              <View style={styles.fileIconBoxLarge}>
+                <Ionicons name="cube" size={48} color="#22B8B2" />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fileNameText} numberOfLines={1}>
-                  {design.design_file.split("/").pop() || "3D Model.glb"}
-                </Text>
-                <TouchableOpacity
-                  style={styles.viewArBtn}
-                  onPress={() => {
-                    router.push({
-                      pathname: "/(client-tabs)/view-ar",
-                      params: {
-                        modelUrl: design.design_file,
-                        projectTitle: design.project_title,
-                      },
-                    });
-                  }}
-                >
-                  <Ionicons name="cube" size={16} color="#FFFFFF" />
-                  <Text style={styles.viewArBtnText}>View in AR</Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={styles.fileNameTextLarge} numberOfLines={2}>
+                {design.design_file.split("/").pop() || "3D Model.glb"}
+              </Text>
+              <TouchableOpacity
+                style={styles.viewArBtnLarge}
+                onPress={() => {
+                  router.push({
+                    pathname: "/(client-tabs)/view-ar",
+                    params: {
+                      modelUrl: design.design_file,
+                      projectTitle: design.project_title,
+                    },
+                  });
+                }}
+              >
+                <Ionicons name="cube" size={20} color="#FFFFFF" />
+                <Text style={styles.viewArBtnTextLarge}>View in AR</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>3D Design File</Text>
+            <View style={styles.filePreviewCard}>
+              <Ionicons name="alert-circle-outline" size={48} color="#9CA3AF" />
+              <Text style={styles.noFileText}>No 3D model uploaded yet.</Text>
             </View>
           </View>
         )}
 
+        {/* 🔧 UPDATED: Design Specifications now includes House Style and Spatial Requirements */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Specifications</Text>
           <View style={styles.specsGrid}>
             <SpecItem
               icon="home-outline"
               label="House Type"
-              value={design.house_type_display}
+              value={
+                design.house_type_display ||
+                design.house_type?.replace(/_/g, " ")
+              }
+            />
+            <SpecItem
+              icon="color-palette-outline"
+              label="House Style"
+              value={
+                design.house_style_display ||
+                design.house_style?.replace(/_/g, " ") ||
+                design.design_style_display
+              }
             />
             <SpecItem
               icon="layers-outline"
@@ -360,17 +391,43 @@ export default function DesignDetailScreen() {
               value={design.num_rooms.toString()}
             />
             <SpecItem
-              icon="color-palette-outline"
-              label="Style"
-              value={design.design_style_display}
-            />
-            <SpecItem
               icon="resize-outline"
               label="Floor Area"
               value={`${design.floor_area} sqm`}
             />
           </View>
+
+          {getArrayData(design.spatial_requirements).length > 0 && (
+            <>
+              <Text style={styles.subLabel}>Spatial Requirements</Text>
+              <View style={styles.terrainTags}>
+                {getArrayData(design.spatial_requirements).map(
+                  (req: string, index: number) => (
+                    <View key={index} style={styles.terrainTag}>
+                      <Text style={styles.terrainTagText}>{req}</Text>
+                    </View>
+                  ),
+                )}
+              </View>
+            </>
+          )}
         </View>
+
+        {/* 🔧 NEW: Design Preferences Section */}
+        {getArrayData(design.design_preferences).length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Design Preferences</Text>
+            <View style={styles.terrainTags}>
+              {getArrayData(design.design_preferences).map(
+                (pref: string, index: number) => (
+                  <View key={index} style={styles.terrainTag}>
+                    <Text style={styles.terrainTagText}>{pref}</Text>
+                  </View>
+                ),
+              )}
+            </View>
+          </View>
+        )}
 
         {design.budget_min && design.budget_max && (
           <View style={styles.section}>
@@ -414,11 +471,13 @@ export default function DesignDetailScreen() {
             <>
               <Text style={styles.subLabel}>Suitable Terrain</Text>
               <View style={styles.terrainTags}>
-                {design.terrain_types.map((terrain: string, index: number) => (
-                  <View key={index} style={styles.terrainTag}>
-                    <Text style={styles.terrainTagText}>{terrain}</Text>
-                  </View>
-                ))}
+                {getArrayData(design.terrain_types).map(
+                  (terrain: string, index: number) => (
+                    <View key={index} style={styles.terrainTag}>
+                      <Text style={styles.terrainTagText}>{terrain}</Text>
+                    </View>
+                  ),
+                )}
               </View>
             </>
           )}
@@ -588,11 +647,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 
-  // 🔧 NEW: Carousel button styles
   carouselButton: {
     position: "absolute",
     top: "50%",
-    marginTop: -16, // Half of height (32) to center vertically
+    marginTop: -16,
     left: 12,
     width: 32,
     height: 32,
@@ -606,7 +664,6 @@ const styles = StyleSheet.create({
     right: 12,
   },
 
-  // Pagination dot styles for the carousel
   paginationContainer: {
     position: "absolute",
     bottom: 12,
@@ -924,38 +981,57 @@ const styles = StyleSheet.create({
   previewCloseBtn: { position: "absolute", top: 50, right: 20, zIndex: 10 },
   previewImage: { width: "100%", height: "80%" },
 
-  // Styles for the 3D Model File Preview
-  filePreviewRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  fileIconBox: {
-    width: 60,
-    height: 60,
-    borderRadius: 8,
-    backgroundColor: "#F0FDFA",
-    justifyContent: "center",
+  // 🔧 NEW: Prominent 3D File Preview Card Styles
+  filePreviewCard: {
     alignItems: "center",
+    padding: 24,
+    backgroundColor: "#F0FDFA",
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#22B8B2",
+    borderStyle: "dashed",
   },
-  fileNameText: {
-    fontSize: 14,
+  fileIconBoxLarge: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  fileNameTextLarge: {
+    fontSize: 16,
     fontFamily: "Inter-SemiBold",
     color: "#111827",
-    marginBottom: 8,
+    textAlign: "center",
+    marginBottom: 20,
+    width: "100%",
   },
-  viewArBtn: {
+  viewArBtnLarge: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#22B8B2",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    gap: 6,
-    alignSelf: "flex-start",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+    gap: 8,
+    width: "100%",
   },
-  viewArBtnText: {
-    fontSize: 12,
+  viewArBtnTextLarge: {
+    fontSize: 16,
     fontFamily: "Inter-SemiBold",
     color: "#FFFFFF",
+  },
+  noFileText: {
+    fontSize: 14,
+    fontFamily: "Inter-Regular",
+    color: "#6B7280",
+    marginBottom: 16,
   },
 });

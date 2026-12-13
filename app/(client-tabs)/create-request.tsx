@@ -1,47 +1,59 @@
-import React, { useState, useRef, useMemo } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  TextInput,
-  Image,
-  Alert,
-  ActivityIndicator,
-} from "react-native";
-import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import OutlinedInput from "../../components/auth/OutlinedInput";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomDropdown from "../../components/auth/CustomDropdown";
 import DatePickerInput from "../../components/auth/DatePickerInput";
+import OutlinedInput from "../../components/auth/OutlinedInput";
 import LocationPicker from "../../components/LocationPicker";
-import api from "../../utils/api";
-import { useAuthStore } from "../../store/authStore";
-import { formatBudget } from "../../utils/formatters";
 import philippineAddresses from "../../data/philippine_addresses.json";
+import { useAuthStore } from "../../store/authStore";
+import api from "../../utils/api";
+import { formatBudget } from "../../utils/formatters";
 
-const STEPS = ["House Details", "Lot Information", "Preferences", "Review"];
+const STEPS = ["House Details", "Lot Information", "Budget & Notes", "Review"];
 
-const HOUSE_TYPES = [
-  "Single Detached",
-  "Duplex",
-  "Townhouse",
-  "Bungalow",
-  "Condo Unit",
-  "Renovation/Remodeling",
+// 🔧 UPDATED: New options based on your requirements
+const HOUSE_TYPES = ["Bungalow", "Two-Storey", "Duplex", "Studio"];
+
+const HOUSE_STYLES = [
+  "Modern",
+  "Ranch",
+  "Mid-Century Modern",
+  "Cape Cod",
+  "Tudor",
+  "Mediterranean",
+  "Contemporary",
+  "Colonial",
+  "Log Home",
 ];
 
-const DESIGN_STYLES = [
-  "Modern",
-  "Minimalist",
-  "Tropical",
-  "Industrial",
-  "Scandinavian",
-  "Traditional Filipino",
-  "Other",
+const SPATIAL_REQUIREMENTS = [
+  "Sleeping Areas",
+  "Bathroom/Toilet Areas",
+  "Living & Dining Spaces",
+  "Kitchen Areas",
+  "Service/Utility Spaces",
+  "Outdoor/Transition Spaces",
+];
+
+const DESIGN_PREFERENCES = [
+  "Modern Minimalist",
+  "Open Floor Plan",
+  "Natural Lighting",
+  "Functional Layout",
 ];
 
 const TERRAIN_TYPES = ["Flat", "Sloping", "Irregular Shape"];
@@ -56,11 +68,15 @@ const ZONING_TYPES = [
 
 interface FormDataState {
   project_title: string;
+  cover_image: string; // 🔧 RESTORED
   house_type: string;
+  house_style: string;
   num_storeys: string;
   num_rooms: string;
   floor_area: string;
-  cover_image: string;
+  spatial_requirements: string[];
+  design_preferences: string[];
+  reference_images: string[];
   lot_area: string;
   lot_images: string[];
   street_address: string;
@@ -75,7 +91,6 @@ interface FormDataState {
   hoa_rules_details: string;
   latitude: string;
   longitude: string;
-  design_style: string;
   preferred_preferences: string;
   additional_notes: string;
   budget_min: string;
@@ -85,11 +100,15 @@ interface FormDataState {
 
 const INITIAL_FORM_DATA: FormDataState = {
   project_title: "",
+  cover_image: "", // 🔧 RESTORED
   house_type: "",
+  house_style: "",
   num_storeys: "",
   num_rooms: "",
   floor_area: "",
-  cover_image: "",
+  spatial_requirements: [],
+  design_preferences: [],
+  reference_images: [],
   lot_area: "",
   lot_images: [],
   street_address: "",
@@ -104,7 +123,6 @@ const INITIAL_FORM_DATA: FormDataState = {
   hoa_rules_details: "",
   latitude: "",
   longitude: "",
-  design_style: "",
   preferred_preferences: "",
   additional_notes: "",
   budget_min: "",
@@ -140,11 +158,15 @@ export default function CreateRequestScreen() {
         project_title: params.designTitle
           ? `Customization: ${params.designTitle}`
           : "",
+        cover_image: (params.coverImage as string) || "", // 🔧 RESTORED
         house_type: (params.houseType as string) || "",
+        house_style: (params.designStyle as string) || "",
         num_storeys: (params.numStoreys as string) || "1",
         num_rooms: (params.numRooms as string) || "1",
         floor_area: (params.floorArea as string) || "",
-        cover_image: (params.coverImage as string) || "",
+        spatial_requirements: [],
+        design_preferences: [],
+        reference_images: [],
         lot_area: "",
         lot_images: [],
         street_address: "",
@@ -161,7 +183,6 @@ export default function CreateRequestScreen() {
         hoa_rules_details: "",
         latitude: "",
         longitude: "",
-        design_style: (params.designStyle as string) || "",
         preferred_preferences: "Based on pre-made design, open to revisions",
         additional_notes: "",
         budget_min: (params.budgetMin as string) || "",
@@ -227,6 +248,20 @@ export default function CreateRequestScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const toggleArrayItem = (
+    field: "spatial_requirements" | "design_preferences",
+    item: string,
+  ) => {
+    setFormData((prev) => {
+      const current = prev[field];
+      if (current.includes(item)) {
+        return { ...prev, [field]: current.filter((i) => i !== item) };
+      } else {
+        return { ...prev, [field]: [...current, item] };
+      }
+    });
+  };
+
   const handleImagePick = async (field: keyof FormDataState) => {
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -264,9 +299,39 @@ export default function CreateRequestScreen() {
     }
   };
 
+  const handleReferenceImagesPick = async () => {
+    const permissionResult =
+      await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (permissionResult.granted === false) {
+      Alert.alert("Permission Required", "Camera roll permission is required!");
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets) {
+      const newImages = result.assets.map((asset) => asset.uri);
+      updateField("reference_images", [
+        ...formData.reference_images,
+        ...newImages,
+      ]);
+    }
+  };
+
   const removeLotImage = (index: number) => {
     const updatedImages = formData.lot_images.filter((_, i) => i !== index);
     updateField("lot_images", updatedImages);
+  };
+
+  const removeReferenceImage = (index: number) => {
+    const updatedImages = formData.reference_images.filter(
+      (_, i) => i !== index,
+    );
+    updateField("reference_images", updatedImages);
   };
 
   const validateStep = () => {
@@ -275,6 +340,7 @@ export default function CreateRequestScreen() {
         if (
           !formData.project_title ||
           !formData.house_type ||
+          !formData.house_style ||
           !formData.num_storeys ||
           !formData.num_rooms ||
           !formData.floor_area
@@ -297,10 +363,6 @@ export default function CreateRequestScreen() {
         }
         break;
       case 2:
-        if (!formData.design_style) {
-          Alert.alert("Error", "Please select a design style");
-          return false;
-        }
         if (
           formData.budget_min &&
           formData.budget_max &&
@@ -328,7 +390,6 @@ export default function CreateRequestScreen() {
     }
   };
 
-  // Upload image to Cloudinary with folder organization
   const uploadImageToCloudinary = async (
     imageUri: string,
     folder: string,
@@ -361,7 +422,7 @@ export default function CreateRequestScreen() {
     setUploadingImages(true);
 
     try {
-      // 1. Upload cover image to Cloudinary if it's a local file
+      // 🔧 RESTORED: Upload cover image to Cloudinary if it's a local file
       let coverImageUrl = formData.cover_image;
       if (formData.cover_image && !formData.cover_image.startsWith("http")) {
         const uploadedUrl = await uploadImageToCloudinary(
@@ -377,8 +438,6 @@ export default function CreateRequestScreen() {
         }
       }
 
-      setUploadingImages(false); // Done with cover image
-
       const payload = new FormData();
 
       payload.append("project_title", formData.project_title);
@@ -389,10 +448,30 @@ export default function CreateRequestScreen() {
           .replace(/[^a-z]/g, "_")
           .replace(/_+/g, "_"),
       );
+      payload.append(
+        "house_style",
+        formData.house_style
+          .toLowerCase()
+          .replace(/[^a-z]/g, "_")
+          .replace(/_+/g, "_"),
+      );
       payload.append("num_storeys", formData.num_storeys);
       payload.append("num_rooms", formData.num_rooms);
       payload.append("floor_area", formData.floor_area);
       payload.append("lot_area", formData.lot_area);
+
+      if (formData.spatial_requirements.length > 0) {
+        payload.append(
+          "spatial_requirements",
+          JSON.stringify(formData.spatial_requirements),
+        );
+      }
+      if (formData.design_preferences.length > 0) {
+        payload.append(
+          "design_preferences",
+          JSON.stringify(formData.design_preferences),
+        );
+      }
 
       const fullAddress = [
         formData.street_address,
@@ -405,17 +484,10 @@ export default function CreateRequestScreen() {
         .join(", ");
 
       payload.append("location_address", fullAddress);
-      payload.append(
-        "design_style",
-        formData.design_style
-          .toLowerCase()
-          .replace(/[^a-z]/g, "_")
-          .replace(/_+/g, "_"),
-      );
 
       if (formData.lot_classification)
         payload.append("lot_classification", formData.lot_classification);
-      if (formData.terrain_type)
+      if (formData.terrain_type) {
         payload.append(
           "terrain_type",
           formData.terrain_type
@@ -423,6 +495,7 @@ export default function CreateRequestScreen() {
             .replace(/[^a-z]/g, "_")
             .replace(/_+/g, "_"),
         );
+      }
       if (formData.zoning_type)
         payload.append("zoning_type", formData.zoning_type);
       if (formData.preferred_preferences)
@@ -439,32 +512,30 @@ export default function CreateRequestScreen() {
           formData.target_completion_date,
         );
 
-      if (formData.latitude) {
-        const roundedLat = parseFloat(formData.latitude).toFixed(6);
-        payload.append("latitude", roundedLat);
-      }
-      if (formData.longitude) {
-        const roundedLng = parseFloat(formData.longitude).toFixed(6);
-        payload.append("longitude", roundedLng);
-      }
+      if (formData.latitude)
+        payload.append("latitude", parseFloat(formData.latitude).toFixed(6));
+      if (formData.longitude)
+        payload.append("longitude", parseFloat(formData.longitude).toFixed(6));
 
       payload.append("has_hoa_rules", formData.has_hoa_rules.toString());
       if (formData.hoa_rules_details)
         payload.append("hoa_rules_details", formData.hoa_rules_details);
 
-      // Append the Cloudinary URL for cover image
-      if (coverImageUrl) {
-        payload.append("cover_image", coverImageUrl);
-      }
+      if (coverImageUrl) payload.append("cover_image", coverImageUrl);
 
-      // 🔧 UPDATED: Append lot images as FILES, not as a JSON string.
-      // The backend will upload them to Cloudinary using the new design ID.
       for (let i = 0; i < formData.lot_images.length; i++) {
-        const imageUri = formData.lot_images[i];
         payload.append("lot_images", {
-          uri: imageUri,
+          uri: formData.lot_images[i],
           type: "image/jpeg",
           name: `lot_image_${i}.jpg`,
+        } as any);
+      }
+
+      for (let i = 0; i < formData.reference_images.length; i++) {
+        payload.append("reference_images", {
+          uri: formData.reference_images[i],
+          type: "image/jpeg",
+          name: `reference_image_${i}.jpg`,
         } as any);
       }
 
@@ -499,8 +570,39 @@ export default function CreateRequestScreen() {
     }
   };
 
+  const renderCheckboxGroup = (
+    label: string,
+    options: string[],
+    selected: string[],
+    field: "spatial_requirements" | "design_preferences",
+  ) => (
+    <View style={styles.checkboxGroupContainer}>
+      <Text style={styles.label}>{label}</Text>
+      {options.map((option) => (
+        <TouchableOpacity
+          key={option}
+          style={styles.checkboxItem}
+          onPress={() => toggleArrayItem(field, option)}
+        >
+          <View
+            style={[
+              styles.checkbox,
+              selected.includes(option) && styles.checkboxChecked,
+            ]}
+          >
+            {selected.includes(option) && (
+              <Ionicons name="checkmark" size={14} color="#FFF" />
+            )}
+          </View>
+          <Text style={styles.checkboxLabel}>{option}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
   const renderHouseDetails = () => (
     <View>
+      {/* 🔧 RESTORED: Cover Image Section */}
       <Text style={styles.stepTitle}>Cover Image</Text>
       <TouchableOpacity
         style={styles.imageUploadBtn}
@@ -538,6 +640,13 @@ export default function CreateRequestScreen() {
         onSelect={(val) => updateField("house_type", val)}
       />
 
+      <CustomDropdown
+        label="House Style *"
+        options={HOUSE_STYLES}
+        selectedValue={formData.house_style}
+        onSelect={(val) => updateField("house_style", val)}
+      />
+
       <View style={styles.row}>
         <View style={styles.halfInput}>
           <OutlinedInput
@@ -564,6 +673,45 @@ export default function CreateRequestScreen() {
         keyboardType="decimal-pad"
         placeholder="e.g., 120"
       />
+
+      {renderCheckboxGroup(
+        "Spatial Requirements",
+        SPATIAL_REQUIREMENTS,
+        formData.spatial_requirements,
+        "spatial_requirements",
+      )}
+
+      {renderCheckboxGroup(
+        "Design Preferences",
+        DESIGN_PREFERENCES,
+        formData.design_preferences,
+        "design_preferences",
+      )}
+
+      <Text style={styles.label}>Reference Images for Design Inspiration</Text>
+      <TouchableOpacity
+        style={styles.imageUploadBtn}
+        onPress={handleReferenceImagesPick}
+      >
+        <Ionicons name="images-outline" size={32} color="#6B7280" />
+        <Text style={styles.uploadText}>Add Reference Images</Text>
+      </TouchableOpacity>
+
+      {formData.reference_images.length > 0 && (
+        <View style={styles.imageGrid}>
+          {formData.reference_images.map((image, index) => (
+            <View key={index} style={styles.imageContainer}>
+              <Image source={{ uri: image }} style={styles.gridImage} />
+              <TouchableOpacity
+                style={styles.removeImageButton}
+                onPress={() => removeReferenceImage(index)}
+              >
+                <Ionicons name="close-circle" size={24} color="#EF4444" />
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 
@@ -710,7 +858,11 @@ export default function CreateRequestScreen() {
             styles.checkbox,
             formData.has_hoa_rules && styles.checkboxChecked,
           ]}
-        />
+        >
+          {formData.has_hoa_rules && (
+            <Ionicons name="checkmark" size={14} color="#FFF" />
+          )}
+        </View>
         <Text style={styles.checkboxLabel}>
           This property has Homeowners Association (HOA) rules
         </Text>
@@ -735,27 +887,9 @@ export default function CreateRequestScreen() {
 
   const renderPreferences = () => (
     <View>
-      <Text style={styles.stepTitle}>Design Preferences & Budget</Text>
+      <Text style={styles.stepTitle}>Budget & Additional Notes</Text>
       <Text style={styles.stepDescription}>
-        Help designers understand your vision and budget
-      </Text>
-
-      <CustomDropdown
-        label="Design Style *"
-        options={DESIGN_STYLES}
-        selectedValue={formData.design_style}
-        onSelect={(val) => updateField("design_style", val)}
-      />
-
-      <OutlinedInput
-        label="Preferred Features *"
-        value={formData.preferred_preferences}
-        onChangeText={(v) => updateField("preferred_preferences", v)}
-        placeholder="e.g., Open kitchen, large windows, garden, 2-car garage"
-        multiline
-      />
-      <Text style={styles.helperText}>
-        Separate multiple preferences with commas
+        Help designers understand your budget and any extra details
       </Text>
 
       <Text style={styles.sectionLabel}>Budget Range (PHP)</Text>
@@ -788,6 +922,19 @@ export default function CreateRequestScreen() {
         }
         allowFuture={true}
       />
+
+      <View style={styles.textAreaContainer}>
+        <Text style={styles.label}>Preferred Features / Custom Requests</Text>
+        <TextInput
+          style={styles.textArea}
+          value={formData.preferred_preferences}
+          onChangeText={(v) => updateField("preferred_preferences", v)}
+          multiline
+          numberOfLines={4}
+          placeholder="e.g., Specific materials, smart home features, accessibility needs..."
+          placeholderTextColor="#999"
+        />
+      </View>
 
       <View style={styles.textAreaContainer}>
         <Text style={styles.label}>Additional Notes</Text>
@@ -826,11 +973,28 @@ export default function CreateRequestScreen() {
           <Text style={styles.reviewSectionTitle}>House Details</Text>
           <ReviewRow label="Project Title" value={formData.project_title} />
           <ReviewRow label="House Type" value={formData.house_type} />
+          <ReviewRow label="House Style" value={formData.house_style} />
           <ReviewRow
             label="Storeys / Rooms"
             value={`${formData.num_storeys} / ${formData.num_rooms}`}
           />
           <ReviewRow label="Floor Area" value={`${formData.floor_area} sqm`} />
+          {formData.spatial_requirements.length > 0 && (
+            <ReviewRow
+              label="Spatial Req."
+              value={formData.spatial_requirements.join(", ")}
+            />
+          )}
+          {formData.design_preferences.length > 0 && (
+            <ReviewRow
+              label="Preferences"
+              value={formData.design_preferences.join(", ")}
+            />
+          )}
+          <ReviewRow
+            label="Ref. Images"
+            value={`${formData.reference_images.length} image(s)`}
+          />
         </View>
 
         <View style={styles.reviewSection}>
@@ -840,14 +1004,12 @@ export default function CreateRequestScreen() {
           {formData.latitude && formData.longitude && (
             <ReviewRow
               label="Coordinates"
-              value={`${parseFloat(formData.latitude).toFixed(6)}, ${parseFloat(
-                formData.longitude,
-              ).toFixed(6)}`}
+              value={`${parseFloat(formData.latitude).toFixed(6)}, ${parseFloat(formData.longitude).toFixed(6)}`}
             />
           )}
           <ReviewRow
             label="Lot Images"
-            value={`${formData.lot_images.length} image(s) selected`}
+            value={`${formData.lot_images.length} image(s)`}
           />
           {formData.lot_classification && (
             <ReviewRow
@@ -864,26 +1026,23 @@ export default function CreateRequestScreen() {
         </View>
 
         <View style={styles.reviewSection}>
-          <Text style={styles.reviewSectionTitle}>Design & Budget</Text>
-          <ReviewRow label="Design Style" value={formData.design_style} />
-          {formData.preferred_preferences && (
-            <ReviewRow
-              label="Preferred Features"
-              value={formData.preferred_preferences}
-            />
-          )}
+          <Text style={styles.reviewSectionTitle}>Budget & Notes</Text>
           {(formData.budget_min || formData.budget_max) && (
             <ReviewRow
               label="Budget Range"
-              value={`₱${formatBudget(formData.budget_min)} - ₱${formatBudget(
-                formData.budget_max,
-              )}`}
+              value={`₱${formatBudget(formData.budget_min)} - ₱${formatBudget(formData.budget_max)}`}
             />
           )}
           {formData.target_completion_date && (
             <ReviewRow
               label="Target Date"
               value={formData.target_completion_date}
+            />
+          )}
+          {formData.preferred_preferences && (
+            <ReviewRow
+              label="Custom Requests"
+              value={formData.preferred_preferences}
             />
           )}
         </View>
@@ -1103,13 +1262,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 10,
   },
-  helperText: {
-    fontSize: 12,
-    fontFamily: "Inter-Regular",
-    color: "#6B7280",
-    marginTop: -10,
-    marginBottom: 15,
-  },
   sectionLabel: {
     fontSize: 16,
     fontFamily: "Inter-SemiBold",
@@ -1174,6 +1326,14 @@ const styles = StyleSheet.create({
     minHeight: 100,
     textAlignVertical: "top",
   },
+  checkboxGroupContainer: {
+    marginBottom: 20,
+  },
+  checkboxItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+  },
   checkboxContainer: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -1187,6 +1347,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     marginRight: 10,
     marginTop: 2,
+    justifyContent: "center",
+    alignItems: "center",
   },
   checkboxChecked: {
     backgroundColor: "#22B8B2",

@@ -1,23 +1,23 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Image,
-  ActivityIndicator,
-  TouchableOpacity,
-  Alert,
-  Modal,
-  TextInput,
-} from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import MapView, { Marker } from "react-native-maps";
+import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../../../utils/api";
-import websocketService from "../../../utils/websocket";
 import { formatBudget } from "../../../utils/formatters";
+import websocketService from "../../../utils/websocket";
 
 export default function RequestDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -181,6 +181,35 @@ export default function RequestDetailScreen() {
     } finally {
       setApprovingProposalId(null);
     }
+  };
+
+  // 🔧 NEW: Helpers to safely parse arrays that might be stored as JSON strings
+  const getArrayText = (val: any) => {
+    if (!val) return "";
+    if (Array.isArray(val)) return val.join(", ");
+    if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed.join(", ") : val;
+      } catch {
+        return val;
+      }
+    }
+    return String(val);
+  };
+
+  const getImagesArray = (images: any) => {
+    if (!images) return [];
+    if (Array.isArray(images)) return images;
+    if (typeof images === "string") {
+      try {
+        const parsed = JSON.parse(images);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
   };
 
   if (loading) {
@@ -369,7 +398,6 @@ export default function RequestDetailScreen() {
               </Text>
             </View>
 
-            {/* 🔧 UPDATED: Navigation to AR Viewer for requested statuses */}
             {(request.status === "design_uploaded" ||
               request.status === "design_approval_waiting" ||
               request.status === "design_reuploaded" ||
@@ -399,16 +427,29 @@ export default function RequestDetailScreen() {
           </View>
         )}
 
-        {/* ... (House Details, Lot Information, Design Preferences, Additional Notes, HOA Rules sections remain exactly the same) ... */}
+        {/* 🔧 UPDATED: House Details now includes House Style and Spatial Requirements */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>House Details</Text>
           <DetailRow
             label="House Type"
-            value={request.house_type?.replace("_", " ")}
+            value={request.house_type?.replace(/_/g, " ")}
+          />
+          <DetailRow
+            label="House Style"
+            value={
+              request.house_style?.replace(/_/g, " ") ||
+              request.design_style?.replace(/_/g, " ")
+            }
           />
           <DetailRow label="Storeys" value={request.num_storeys} />
           <DetailRow label="Rooms" value={request.num_rooms} />
           <DetailRow label="Floor Area" value={`${request.floor_area} sqm`} />
+          {request.spatial_requirements && (
+            <DetailRow
+              label="Spatial Req."
+              value={getArrayText(request.spatial_requirements)}
+            />
+          )}
         </View>
 
         <View style={styles.section}>
@@ -424,7 +465,7 @@ export default function RequestDetailScreen() {
           {request.terrain_type && (
             <DetailRow
               label="Terrain"
-              value={request.terrain_type?.replace("_", " ")}
+              value={request.terrain_type?.replace(/_/g, " ")}
             />
           )}
           {request.zoning_type && (
@@ -504,14 +545,20 @@ export default function RequestDetailScreen() {
           )}
         </View>
 
+        {/* 🔧 UPDATED: Design Preferences now includes Design Preferences array */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Preferences</Text>
-          <DetailRow
-            label="Style"
-            value={request.design_style?.replace("_", " ")}
-          />
+          {request.design_preferences && (
+            <DetailRow
+              label="Preferences"
+              value={getArrayText(request.design_preferences)}
+            />
+          )}
           {request.preferred_preferences && (
-            <DetailRow label="Features" value={request.preferred_preferences} />
+            <DetailRow
+              label="Custom Features"
+              value={request.preferred_preferences}
+            />
           )}
           {(request.budget_min || request.budget_max) && (
             <DetailRow
@@ -526,6 +573,34 @@ export default function RequestDetailScreen() {
             />
           )}
         </View>
+
+        {/* 🔧 NEW: Reference Images Section */}
+        {getImagesArray(request.reference_images).length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Reference Images</Text>
+            <View style={styles.imageGrid}>
+              {getImagesArray(request.reference_images).map(
+                (image: string, index: number) => (
+                  <TouchableOpacity
+                    key={index}
+                    style={styles.imageContainer}
+                    onPress={() => setPreviewImage(image)}
+                    activeOpacity={0.8}
+                  >
+                    <Image source={{ uri: image }} style={styles.gridImage} />
+                    <View style={styles.imageOverlay}>
+                      <Ionicons
+                        name="expand-outline"
+                        size={20}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                  </TouchableOpacity>
+                ),
+              )}
+            </View>
+          </View>
+        )}
 
         {request.additional_notes && (
           <View style={styles.section}>
@@ -546,7 +621,7 @@ export default function RequestDetailScreen() {
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* 🔧 UPDATED: Action Bars based on new statuses */}
+      {/* Action Bars based on statuses */}
       {request.status === "pending_requests" && (
         <View style={styles.actionBar}>
           <TouchableOpacity
@@ -555,7 +630,7 @@ export default function RequestDetailScreen() {
           >
             <Ionicons name="people-outline" size={20} color="#FFFFFF" />
             <Text style={styles.showRequestsBtnText}>
-              Show Requests ({request.proposals_count})
+              Show Requests ({request.proposals_count || 0})
             </Text>
           </TouchableOpacity>
         </View>
@@ -699,7 +774,7 @@ export default function RequestDetailScreen() {
         </View>
       )}
 
-      {/* ... (Modals remain exactly the same) ... */}
+      {/* Modals */}
       <Modal
         visible={showProposalsModal}
         transparent
@@ -981,13 +1056,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter-Regular",
     color: "#111827",
     lineHeight: 22,
-  },
-  designFileImage: {
-    width: "100%",
-    height: 250,
-    borderRadius: 12,
-    marginBottom: 12,
-    backgroundColor: "#F3F4F6",
   },
   mapContainer: { marginTop: 16 },
   map: { width: "100%", height: 200, borderRadius: 8, overflow: "hidden" },

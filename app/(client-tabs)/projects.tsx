@@ -1,26 +1,26 @@
-import React, { useState, useCallback } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Image,
   ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
   RefreshControl,
   StatusBar as RNStatusBar,
-  Alert,
-  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import api from "../../utils/api";
-import websocketService from "../../utils/websocket";
-import { useAuthStore } from "../../store/authStore";
 import StickyHeader from "../../components/StickyHeader";
+import { useAuthStore } from "../../store/authStore";
+import api from "../../utils/api";
 import { formatBudget } from "../../utils/formatters";
+import websocketService from "../../utils/websocket";
 
 RNStatusBar.setBarStyle("dark-content");
 RNStatusBar.setBackgroundColor("transparent");
