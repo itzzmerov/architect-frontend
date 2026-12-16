@@ -17,19 +17,16 @@ import StickyHeader from "../../components/StickyHeader";
 import { useAuthStore } from "../../store/authStore";
 import api from "../../utils/api";
 
-// 🔧 NEW: Helper function to format price as requested
 const formatK = (val: number | null | undefined): string => {
   if (val == null || val === 0) return "0";
-  if (val < 1000) return val.toString(); // Handles 100, 999, etc.
+  if (val < 1000) return val.toString();
   const k = val / 1000;
-  return k % 1 === 0 ? `${k}K` : `${k.toFixed(1)}K`; // Handles 6000 -> 6K, 6500 -> 6.5K
+  return k % 1 === 0 ? `${k}K` : `${k.toFixed(1)}K`;
 };
 
-// 🔧 NEW: Standalone Card Component to manage its own carousel timer
 const DesignCard = ({ design, onToggle, onDelete, onNavigate }: any) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Support both old single cover_image and new multiple cover_images
   const images =
     Array.isArray(design.cover_images) && design.cover_images.length > 0
       ? design.cover_images
@@ -41,7 +38,7 @@ const DesignCard = ({ design, onToggle, onDelete, onNavigate }: any) => {
     if (images.length > 1) {
       const interval = setInterval(() => {
         setCurrentIndex((prev) => (prev + 1) % images.length);
-      }, 5000); // Change image every 5 seconds
+      }, 5000);
       return () => clearInterval(interval);
     }
   }, [images.length]);
@@ -66,7 +63,6 @@ const DesignCard = ({ design, onToggle, onDelete, onNavigate }: any) => {
             </View>
           )}
 
-          {/* 🔧 NEW: Pagination dots for multiple images */}
           {images.length > 1 && (
             <View style={styles.paginationContainer}>
               {images.map((_: any, idx: number) => (
@@ -338,7 +334,7 @@ export default function DesignerDesignsScreen() {
         onPress={() => router.push("/(designer-tabs)/purchase-requests")}
         activeOpacity={0.85}
       >
-        <Ionicons name="cart-outline" size={26} color="#FFFFFF" />
+        <Ionicons name="file-tray-full" size={26} color="#FFFFFF" />
         {purchaseRequestCount > 0 && (
           <View style={styles.fabBadge}>
             <Text style={styles.fabBadgeText}>
