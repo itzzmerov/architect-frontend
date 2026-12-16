@@ -1,23 +1,25 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ScrollView,
-  Image,
-  ActivityIndicator,
-  Modal,
-  TextInput,
-  TouchableWithoutFeedback,
-} from "react-native";
-import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useAuthStore } from "../../store/authStore";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import StickyHeader from "../../components/StickyHeader";
+import { useAuthStore } from "../../store/authStore";
 import api from "../../utils/api";
 
 export default function DesignerProfileScreen() {
@@ -89,7 +91,6 @@ export default function DesignerProfileScreen() {
     }
   };
 
-  // 🔧 NEW: Handle picking and uploading multiple feedback images
   const handlePickFeedbackImages = async () => {
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -392,151 +393,168 @@ export default function DesignerProfileScreen() {
         <Ionicons name="alert-circle-outline" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
+      {/* 🔧 UPDATED: Modal with KeyboardAvoidingView and ScrollView to prevent keyboard overlay */}
       <Modal
         visible={feedbackModalVisible}
         transparent
         animationType="slide"
         onRequestClose={() => setFeedbackModalVisible(false)}
       >
-        <TouchableWithoutFeedback
-          onPress={() => setFeedbackModalVisible(false)}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
         >
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalContent}>
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Send Feedback</Text>
-                  <TouchableOpacity
-                    onPress={() => setFeedbackModalVisible(false)}
-                  >
-                    <Ionicons name="close" size={24} color="#6B7280" />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.typeSelector}>
-                  <TouchableOpacity
-                    style={[
-                      styles.typeBtn,
-                      feedbackType === "bug" && styles.typeBtnActive,
-                    ]}
-                    onPress={() => setFeedbackType("bug")}
-                  >
-                    <Ionicons
-                      name="bug-outline"
-                      size={18}
-                      color={feedbackType === "bug" ? "#FFFFFF" : "#6B7280"}
-                    />
-                    <Text
-                      style={[
-                        styles.typeBtnText,
-                        feedbackType === "bug" && styles.typeBtnTextActive,
-                      ]}
-                    >
-                      Bug Report
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.typeBtn,
-                      feedbackType === "feedback" && styles.typeBtnActive,
-                    ]}
-                    onPress={() => setFeedbackType("feedback")}
-                  >
-                    <Ionicons
-                      name="chatbubble-outline"
-                      size={18}
-                      color={
-                        feedbackType === "feedback" ? "#FFFFFF" : "#6B7280"
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.typeBtnText,
-                        feedbackType === "feedback" && styles.typeBtnTextActive,
-                      ]}
-                    >
-                      Feedback
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <TextInput
-                  style={styles.feedbackInput}
-                  placeholder="Describe the issue or share your thoughts..."
-                  placeholderTextColor="#9CA3AF"
-                  value={feedbackMessage}
-                  onChangeText={setFeedbackMessage}
-                  multiline
-                  numberOfLines={6}
-                  textAlignVertical="top"
-                />
-
-                {/* 🔧 NEW: Image Attachment Section (Only for Bug Reports) */}
-                {feedbackType === "bug" && (
-                  <View style={styles.imageAttachmentSection}>
-                    <Text style={styles.inputLabel}>
-                      Attach Screenshots (Optional)
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.imagePreviewScroll}
-                    >
-                      {feedbackImages.map((uri, index) => (
-                        <View key={index} style={styles.attachedImageContainer}>
-                          <Image
-                            source={{ uri }}
-                            style={styles.attachedImage}
-                          />
-                          <TouchableOpacity
-                            style={styles.removeImageBtn}
-                            onPress={() => removeFeedbackImage(index)}
-                          >
-                            <Ionicons
-                              name="close-circle"
-                              size={20}
-                              color="#EF4444"
-                            />
-                          </TouchableOpacity>
-                        </View>
-                      ))}
-                      <TouchableOpacity
-                        style={styles.addImageButton}
-                        onPress={handlePickFeedbackImages}
-                        disabled={uploadingImages}
-                      >
-                        {uploadingImages ? (
-                          <ActivityIndicator size="small" color="#22B8B2" />
-                        ) : (
-                          <Ionicons
-                            name="add-circle-outline"
-                            size={32}
-                            color="#22B8B2"
-                          />
-                        )}
-                      </TouchableOpacity>
-                    </ScrollView>
-                  </View>
-                )}
-
-                <TouchableOpacity
-                  style={[
-                    styles.submitFeedbackBtn,
-                    submittingFeedback && styles.submitFeedbackBtnDisabled,
-                  ]}
-                  onPress={handleSubmitFeedback}
-                  disabled={submittingFeedback || uploadingImages}
+          <TouchableWithoutFeedback
+            onPress={() => setFeedbackModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+                <ScrollView
+                  style={styles.modalScrollView}
+                  contentContainerStyle={styles.modalContentContainer}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
                 >
-                  {submittingFeedback || uploadingImages ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.submitFeedbackBtnText}>Submit</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
+                  <View style={styles.modalContent}>
+                    <View style={styles.modalHeader}>
+                      <Text style={styles.modalTitle}>Send Feedback</Text>
+                      <TouchableOpacity
+                        onPress={() => setFeedbackModalVisible(false)}
+                      >
+                        <Ionicons name="close" size={24} color="#6B7280" />
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.typeSelector}>
+                      <TouchableOpacity
+                        style={[
+                          styles.typeBtn,
+                          feedbackType === "bug" && styles.typeBtnActive,
+                        ]}
+                        onPress={() => setFeedbackType("bug")}
+                      >
+                        <Ionicons
+                          name="bug-outline"
+                          size={18}
+                          color={feedbackType === "bug" ? "#FFFFFF" : "#6B7280"}
+                        />
+                        <Text
+                          style={[
+                            styles.typeBtnText,
+                            feedbackType === "bug" && styles.typeBtnTextActive,
+                          ]}
+                        >
+                          Bug Report
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.typeBtn,
+                          feedbackType === "feedback" && styles.typeBtnActive,
+                        ]}
+                        onPress={() => setFeedbackType("feedback")}
+                      >
+                        <Ionicons
+                          name="chatbubble-outline"
+                          size={18}
+                          color={
+                            feedbackType === "feedback" ? "#FFFFFF" : "#6B7280"
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.typeBtnText,
+                            feedbackType === "feedback" &&
+                              styles.typeBtnTextActive,
+                          ]}
+                        >
+                          Feedback
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <TextInput
+                      style={styles.feedbackInput}
+                      placeholder="Describe the issue or share your thoughts..."
+                      placeholderTextColor="#9CA3AF"
+                      value={feedbackMessage}
+                      onChangeText={setFeedbackMessage}
+                      multiline
+                      numberOfLines={6}
+                      textAlignVertical="top"
+                    />
+
+                    {feedbackType === "bug" && (
+                      <View style={styles.imageAttachmentSection}>
+                        <Text style={styles.inputLabel}>
+                          Attach Screenshots (Optional)
+                        </Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          style={styles.imagePreviewScroll}
+                        >
+                          {feedbackImages.map((uri, index) => (
+                            <View
+                              key={index}
+                              style={styles.attachedImageContainer}
+                            >
+                              <Image
+                                source={{ uri }}
+                                style={styles.attachedImage}
+                              />
+                              <TouchableOpacity
+                                style={styles.removeImageBtn}
+                                onPress={() => removeFeedbackImage(index)}
+                              >
+                                <Ionicons
+                                  name="close-circle"
+                                  size={20}
+                                  color="#EF4444"
+                                />
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                          <TouchableOpacity
+                            style={styles.addImageButton}
+                            onPress={handlePickFeedbackImages}
+                            disabled={uploadingImages}
+                          >
+                            {uploadingImages ? (
+                              <ActivityIndicator size="small" color="#22B8B2" />
+                            ) : (
+                              <Ionicons
+                                name="add-circle-outline"
+                                size={32}
+                                color="#22B8B2"
+                              />
+                            )}
+                          </TouchableOpacity>
+                        </ScrollView>
+                      </View>
+                    )}
+
+                    <TouchableOpacity
+                      style={[
+                        styles.submitFeedbackBtn,
+                        submittingFeedback && styles.submitFeedbackBtnDisabled,
+                      ]}
+                      onPress={handleSubmitFeedback}
+                      disabled={submittingFeedback || uploadingImages}
+                    >
+                      {submittingFeedback || uploadingImages ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.submitFeedbackBtnText}>Submit</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </ScrollView>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -732,9 +750,16 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
 
+  // 🔧 UPDATED: Modal styles to support KeyboardAvoidingView
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
+  },
+  modalScrollView: {
+    flex: 1,
+  },
+  modalContentContainer: {
+    flexGrow: 1,
     justifyContent: "flex-end",
   },
   modalContent: {
@@ -794,7 +819,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
 
-  // 🔧 NEW: Image Attachment Styles
   imageAttachmentSection: { marginBottom: 20 },
   inputLabel: {
     fontSize: 13,
