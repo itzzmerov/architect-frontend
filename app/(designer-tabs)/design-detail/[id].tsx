@@ -69,6 +69,29 @@ export default function DesignerDesignDetailScreen() {
     return [];
   };
 
+  // 🔧 NEW: Helper to format spatial requirements with their counts
+  const getFormattedSpatialReqs = () => {
+    const reqs = getArrayData(design?.spatial_requirements);
+    let counts: Record<string, string> = {};
+
+    if (design?.spatial_counts) {
+      if (typeof design.spatial_counts === "string") {
+        try {
+          counts = JSON.parse(design.spatial_counts);
+        } catch (e) {
+          counts = {};
+        }
+      } else {
+        counts = design.spatial_counts;
+      }
+    }
+
+    return reqs.map((req: string) => {
+      const count = counts[req];
+      return count ? `${req}: ${count}` : req;
+    });
+  };
+
   useEffect(() => {
     const parsedImages = getArrayData(design?.cover_images);
     const images =
@@ -349,6 +372,7 @@ export default function DesignerDesignDetailScreen() {
           </View>
         )}
 
+        {/* 🔧 UPDATED: Removed Storeys & Rooms, kept Floor Area */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Specifications</Text>
           <View style={styles.specsGrid}>
@@ -357,7 +381,8 @@ export default function DesignerDesignDetailScreen() {
               label="House Type"
               value={
                 design.house_type_display ||
-                design.house_type?.replace(/_/g, " ")
+                design.house_type?.replace(/_/g, " ") ||
+                "N/A"
               }
             />
             <SpecItem
@@ -366,37 +391,27 @@ export default function DesignerDesignDetailScreen() {
               value={
                 design.house_style_display ||
                 design.house_style?.replace(/_/g, " ") ||
-                design.design_style_display
+                design.design_style_display ||
+                "N/A"
               }
-            />
-            <SpecItem
-              icon="layers-outline"
-              label="Storeys"
-              value={design.num_storeys.toString()}
-            />
-            <SpecItem
-              icon="bed-outline"
-              label="Rooms"
-              value={design.num_rooms.toString()}
             />
             <SpecItem
               icon="resize-outline"
               label="Floor Area"
-              value={`${design.floor_area} sqm`}
+              value={`${design.floor_area || "N/A"} sqm`}
             />
           </View>
 
-          {getArrayData(design.spatial_requirements).length > 0 && (
+          {/* 🔧 UPDATED: Display spatial requirements with their counts */}
+          {getFormattedSpatialReqs().length > 0 && (
             <>
               <Text style={styles.subLabel}>Spatial Requirements</Text>
               <View style={styles.terrainTags}>
-                {getArrayData(design.spatial_requirements).map(
-                  (req: string, index: number) => (
-                    <View key={index} style={styles.terrainTag}>
-                      <Text style={styles.terrainTagText}>{req}</Text>
-                    </View>
-                  ),
-                )}
+                {getFormattedSpatialReqs().map((req: string, index: number) => (
+                  <View key={index} style={styles.terrainTag}>
+                    <Text style={styles.terrainTagText}>{req}</Text>
+                  </View>
+                ))}
               </View>
             </>
           )}
@@ -436,7 +451,7 @@ export default function DesignerDesignDetailScreen() {
             <SpecItem
               icon="map-outline"
               label="Lot Area"
-              value={`${design.lot_area_min} - ${design.lot_area_max} sqm`}
+              value={`${design.lot_area_min || "N/A"} - ${design.lot_area_max || "N/A"} sqm`}
             />
             {design.lot_classification_display && (
               <SpecItem
@@ -771,7 +786,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
 
-  // 🔧 NEW: Action Bar View AR Button
   viewArBtnAction: {
     flex: 1,
     flexDirection: "row",
@@ -813,7 +827,6 @@ const styles = StyleSheet.create({
   previewCloseBtn: { position: "absolute", top: 50, right: 20, zIndex: 10 },
   previewImage: { width: "100%", height: "80%" },
 
-  // 🔧 NEW: Prominent 3D File Preview Card Styles
   filePreviewCard: {
     alignItems: "center",
     padding: 24,

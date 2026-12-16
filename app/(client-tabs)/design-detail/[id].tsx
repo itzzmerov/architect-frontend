@@ -54,6 +54,29 @@ export default function DesignDetailScreen() {
     return [];
   };
 
+  // 🔧 NEW: Helper to format spatial requirements with their counts
+  const getFormattedSpatialReqs = () => {
+    const reqs = getArrayData(design?.spatial_requirements);
+    let counts: Record<string, string> = {};
+
+    if (design?.spatial_counts) {
+      if (typeof design.spatial_counts === "string") {
+        try {
+          counts = JSON.parse(design.spatial_counts);
+        } catch (e) {
+          counts = {};
+        }
+      } else {
+        counts = design.spatial_counts;
+      }
+    }
+
+    return reqs.map((req: string) => {
+      const count = counts[req];
+      return count ? `${req}: ${count}` : req;
+    });
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -359,7 +382,7 @@ export default function DesignDetailScreen() {
           </View>
         )}
 
-        {/* 🔧 UPDATED: Design Specifications now includes House Style and Spatial Requirements */}
+        {/* 🔧 UPDATED: Removed Storeys & Rooms, added smart Spatial Requirements display */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Specifications</Text>
           <View style={styles.specsGrid}>
@@ -368,7 +391,8 @@ export default function DesignDetailScreen() {
               label="House Type"
               value={
                 design.house_type_display ||
-                design.house_type?.replace(/_/g, " ")
+                design.house_type?.replace(/_/g, " ") ||
+                "N/A"
               }
             />
             <SpecItem
@@ -377,37 +401,26 @@ export default function DesignDetailScreen() {
               value={
                 design.house_style_display ||
                 design.house_style?.replace(/_/g, " ") ||
-                design.design_style_display
+                design.design_style_display ||
+                "N/A"
               }
-            />
-            <SpecItem
-              icon="layers-outline"
-              label="Storeys"
-              value={design.num_storeys.toString()}
-            />
-            <SpecItem
-              icon="bed-outline"
-              label="Rooms"
-              value={design.num_rooms.toString()}
             />
             <SpecItem
               icon="resize-outline"
               label="Floor Area"
-              value={`${design.floor_area} sqm`}
+              value={`${design.floor_area || "N/A"} sqm`}
             />
           </View>
 
-          {getArrayData(design.spatial_requirements).length > 0 && (
+          {getFormattedSpatialReqs().length > 0 && (
             <>
               <Text style={styles.subLabel}>Spatial Requirements</Text>
               <View style={styles.terrainTags}>
-                {getArrayData(design.spatial_requirements).map(
-                  (req: string, index: number) => (
-                    <View key={index} style={styles.terrainTag}>
-                      <Text style={styles.terrainTagText}>{req}</Text>
-                    </View>
-                  ),
-                )}
+                {getFormattedSpatialReqs().map((req: string, index: number) => (
+                  <View key={index} style={styles.terrainTag}>
+                    <Text style={styles.terrainTagText}>{req}</Text>
+                  </View>
+                ))}
               </View>
             </>
           )}
@@ -450,7 +463,7 @@ export default function DesignDetailScreen() {
             <SpecItem
               icon="map-outline"
               label="Lot Area"
-              value={`${design.lot_area_min} - ${design.lot_area_max} sqm`}
+              value={`${design.lot_area_min || "N/A"} - ${design.lot_area_max || "N/A"} sqm`}
             />
             {design.lot_classification_display && (
               <SpecItem

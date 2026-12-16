@@ -20,7 +20,9 @@ import CustomDropdown from "../../components/auth/CustomDropdown";
 import { useAuthStore } from "../../store/authStore";
 import api from "../../utils/api";
 
-const HOUSE_TYPES = ["Bungalow", "Two-Storey", "Duplex", "Studio"];
+// 🔧 UPDATED: Removed "Two-Storey", added "Cabin"
+const HOUSE_TYPES = ["Bungalow", "Duplex", "Studio", "Cabin"];
+
 const HOUSE_STYLES = [
   "Modern",
   "Ranch",
@@ -32,7 +34,10 @@ const HOUSE_STYLES = [
   "Colonial",
   "Log Home",
 ];
+
+// 🔧 UPDATED: Added "Multi-Storey" at the top
 const SPATIAL_REQUIREMENTS = [
+  "Multi-Storey",
   "Sleeping Areas",
   "Bathroom/Toilet Areas",
   "Living & Dining Spaces",
@@ -40,6 +45,7 @@ const SPATIAL_REQUIREMENTS = [
   "Service/Utility Spaces",
   "Outdoor/Transition Spaces",
 ];
+
 const DESIGN_PREFERENCES = [
   "Modern Minimalist",
   "Open Floor Plan",
@@ -47,17 +53,16 @@ const DESIGN_PREFERENCES = [
   "Functional Layout",
 ];
 
+// 🔧 UPDATED: Removed num_storeys & num_rooms, added spatial_counts
 const INITIAL_FORM_DATA = {
   project_title: "",
   cover_images: [] as string[],
   design_file: "",
   house_type: "",
   house_style: "",
-  num_storeys: "1",
-  num_rooms: "1",
-  design_style: "",
   floor_area: "",
   spatial_requirements: [] as string[],
+  spatial_counts: {} as Record<string, string>,
   design_preferences: [] as string[],
   budget_min: "",
   budget_max: "",
@@ -144,15 +149,16 @@ export default function UploadDesignScreen() {
             design_file: data.design_file || "",
             house_type: data.house_type || "",
             house_style: data.house_style || data.design_style || "",
-            num_storeys: data.num_storeys?.toString() || "1",
-            num_rooms: data.num_rooms?.toString() || "1",
-            design_style: data.design_style || "",
             floor_area: data.floor_area?.toString() || "",
             spatial_requirements: Array.isArray(data.spatial_requirements)
               ? data.spatial_requirements
               : typeof data.spatial_requirements === "string"
                 ? JSON.parse(data.spatial_requirements)
                 : [],
+            spatial_counts:
+              typeof data.spatial_counts === "string"
+                ? JSON.parse(data.spatial_counts)
+                : data.spatial_counts || {},
             design_preferences: Array.isArray(data.design_preferences)
               ? data.design_preferences
               : typeof data.design_preferences === "string"
@@ -193,10 +199,30 @@ export default function UploadDesignScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const toggleArrayItem = (
-    field: "spatial_requirements" | "design_preferences",
-    item: string,
-  ) => {
+  // 🔧 NEW: Dedicated toggle for spatial requirements to handle counts
+  const toggleSpatialRequirement = (item: string) => {
+    setFormData((prev) => {
+      const current = prev.spatial_requirements;
+      if (current.includes(item)) {
+        const newReqs = current.filter((i) => i !== item);
+        const newCounts = { ...prev.spatial_counts };
+        delete newCounts[item];
+        return {
+          ...prev,
+          spatial_requirements: newReqs,
+          spatial_counts: newCounts,
+        };
+      } else {
+        return {
+          ...prev,
+          spatial_requirements: [...current, item],
+          spatial_counts: { ...prev.spatial_counts, [item]: "" },
+        };
+      }
+    });
+  };
+
+  const toggleArrayItem = (field: "design_preferences", item: string) => {
     setFormData((prev) => {
       const current = prev[field];
       if (current.includes(item)) {
@@ -350,6 +376,19 @@ export default function UploadDesignScreen() {
       Alert.alert("Error", "Please upload a 3D design file (.glb).");
       return false;
     }
+
+    // 🔧 NEW: Validate that all checked spatial requirements have a count
+    const missingCounts = formData.spatial_requirements.filter(
+      (req) => !formData.spatial_counts[req]?.trim(),
+    );
+    if (missingCounts.length > 0) {
+      Alert.alert(
+        "Error",
+        `Please enter the quantity for: ${missingCounts.join(", ")}`,
+      );
+      return false;
+    }
+
     return true;
   };
 
@@ -361,7 +400,6 @@ export default function UploadDesignScreen() {
 
       payload.append("project_title", formData.project_title);
 
-      // 🔧 FIX: Append cover_images and design_file to the payload!
       if (formData.cover_images.length > 0) {
         payload.append("cover_images", JSON.stringify(formData.cover_images));
       }
@@ -377,8 +415,6 @@ export default function UploadDesignScreen() {
         "house_style",
         formData.house_style.toLowerCase().replace(/[-\s]/g, "_"),
       );
-      payload.append("num_storeys", formData.num_storeys);
-      payload.append("num_rooms", formData.num_rooms);
       payload.append("floor_area", formData.floor_area);
       payload.append("lot_area_min", formData.lot_area_min);
       payload.append("lot_area_max", formData.lot_area_max);
@@ -389,6 +425,10 @@ export default function UploadDesignScreen() {
           JSON.stringify(formData.spatial_requirements),
         );
       }
+
+      // 🔧 NEW: Send spatial_counts as JSON
+      payload.append("spatial_counts", JSON.stringify(formData.spatial_counts));
+
       if (formData.design_preferences.length > 0) {
         payload.append(
           "design_preferences",
@@ -448,7 +488,7 @@ export default function UploadDesignScreen() {
     label: string,
     options: string[],
     selected: string[],
-    field: "spatial_requirements" | "design_preferences",
+    field: "design_preferences",
   ) => (
     <View style={styles.checkboxGroupContainer}>
       <Text style={styles.label}>{label}</Text>
@@ -623,7 +663,24 @@ export default function UploadDesignScreen() {
             label=""
             options={HOUSE_TYPES}
             selectedValue={formData.house_type}
-            onSelect={(val: string) => updateField("house_type", val)}
+            onSelect={(val: string) => {
+              updateField("house_type", val);
+              // 🔧 UPDATED: Automatically remove "Multi-Storey" if switching to Bungalow
+              if (val === "Bungalow") {
+                setFormData((prev) => {
+                  const newReqs = prev.spatial_requirements.filter(
+                    (r) => r !== "Multi-Storey",
+                  );
+                  const newCounts = { ...prev.spatial_counts };
+                  delete newCounts["Multi-Storey"];
+                  return {
+                    ...prev,
+                    spatial_requirements: newReqs,
+                    spatial_counts: newCounts,
+                  };
+                });
+              }
+            }}
           />
 
           <Text style={styles.label}>House Style *</Text>
@@ -634,27 +691,6 @@ export default function UploadDesignScreen() {
             onSelect={(val: string) => updateField("house_style", val)}
           />
 
-          <View style={styles.smallFieldsRow}>
-            <View style={styles.smallField}>
-              <Text style={styles.label}>No. of Storeys</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.num_storeys}
-                onChangeText={(v: string) => updateField("num_storeys", v)}
-                keyboardType="number-pad"
-              />
-            </View>
-            <View style={styles.smallField}>
-              <Text style={styles.label}>No. of Rooms</Text>
-              <TextInput
-                style={styles.input}
-                value={formData.num_rooms}
-                onChangeText={(v: string) => updateField("num_rooms", v)}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
-
           <Text style={styles.label}>Floor Area (sqm) *</Text>
           <TextInput
             style={styles.input}
@@ -664,12 +700,55 @@ export default function UploadDesignScreen() {
             keyboardType="number-pad"
           />
 
-          {renderCheckboxGroup(
-            "Spatial Requirements",
-            SPATIAL_REQUIREMENTS,
-            formData.spatial_requirements,
-            "spatial_requirements",
-          )}
+          {/* 🔧 NEW: Custom rendering for Spatial Requirements with individual inputs */}
+          <Text style={styles.label}>Spatial Requirements</Text>
+          {(() => {
+            const availableSpatialReqs =
+              formData.house_type === "Bungalow"
+                ? SPATIAL_REQUIREMENTS.filter((req) => req !== "Multi-Storey")
+                : SPATIAL_REQUIREMENTS;
+
+            return availableSpatialReqs.map((option) => {
+              const isChecked = formData.spatial_requirements.includes(option);
+              return (
+                <View key={option} style={styles.spatialRequirementItem}>
+                  <TouchableOpacity
+                    style={styles.checkboxItem}
+                    onPress={() => toggleSpatialRequirement(option)}
+                  >
+                    <View
+                      style={[
+                        styles.checkbox,
+                        isChecked && styles.checkboxChecked,
+                      ]}
+                    >
+                      {isChecked && (
+                        <Ionicons name="checkmark" size={14} color="#FFF" />
+                      )}
+                    </View>
+                    <Text style={styles.checkboxLabel}>{option}</Text>
+                  </TouchableOpacity>
+                  {isChecked && (
+                    <TextInput
+                      style={styles.spatialCountInput}
+                      placeholder={`Enter quantity for ${option.toLowerCase()}`}
+                      value={formData.spatial_counts[option] || ""}
+                      onChangeText={(val) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          spatial_counts: {
+                            ...prev.spatial_counts,
+                            [option]: val,
+                          },
+                        }));
+                      }}
+                      keyboardType="number-pad"
+                    />
+                  )}
+                </View>
+              );
+            });
+          })()}
 
           {renderCheckboxGroup(
             "Design Preferences",
@@ -759,7 +838,7 @@ export default function UploadDesignScreen() {
             onSelect={(val: string) =>
               updateField(
                 "lot_classification",
-                val.toLowerCase().replace(/[-\s]/g, "_"), // 🔧 FIX: Converts "Interior Lot" to "interior_lot"
+                val.toLowerCase().replace(/[-\s]/g, "_"),
               )
             }
           />
@@ -797,9 +876,8 @@ export default function UploadDesignScreen() {
               formData.zoning_type,
               zoningTypeOptions,
             )}
-            onSelect={
-              (val: string) =>
-                updateField("zoning_type", val.toLowerCase().replace("-", "_")) // 🔧 FIX: Converts "Mixed-Use" to "mixed_use"
+            onSelect={(val: string) =>
+              updateField("zoning_type", val.toLowerCase().replace("-", "_"))
             }
           />
         </View>
@@ -1104,5 +1182,22 @@ const styles = StyleSheet.create({
     fontFamily: "Inter-Regular",
     color: "#111827",
     flex: 1,
+  },
+
+  // 🔧 NEW: Styles for individual spatial requirement inputs
+  spatialRequirementItem: {
+    marginBottom: 12,
+  },
+  spatialCountInput: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    fontFamily: "Inter-Regular",
+    color: "#111827",
+    backgroundColor: "#F9FAFB",
+    marginTop: 8,
+    marginLeft: 30, // Aligns perfectly under the text label
   },
 });
