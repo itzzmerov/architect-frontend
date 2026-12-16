@@ -25,8 +25,7 @@ import { formatBudget } from "../../utils/formatters";
 
 const STEPS = ["House Details", "Lot Information", "Budget & Notes", "Review"];
 
-// 🔧 UPDATED: New options based on your requirements
-const HOUSE_TYPES = ["Bungalow", "Two-Storey", "Duplex", "Studio"];
+const HOUSE_TYPES = ["Bungalow", "Duplex", "Studio", "Cabin"];
 
 const HOUSE_STYLES = [
   "Modern",
@@ -41,6 +40,7 @@ const HOUSE_STYLES = [
 ];
 
 const SPATIAL_REQUIREMENTS = [
+  "Multi-Storey",
   "Sleeping Areas",
   "Bathroom/Toilet Areas",
   "Living & Dining Spaces",
@@ -68,15 +68,13 @@ const ZONING_TYPES = [
 
 interface FormDataState {
   project_title: string;
-  cover_image: string; // 🔧 RESTORED
+  cover_images: string[];
   house_type: string;
   house_style: string;
-  num_storeys: string;
-  num_rooms: string;
   floor_area: string;
   spatial_requirements: string[];
+  spatial_counts: Record<string, string>;
   design_preferences: string[];
-  reference_images: string[];
   lot_area: string;
   lot_images: string[];
   street_address: string;
@@ -100,15 +98,13 @@ interface FormDataState {
 
 const INITIAL_FORM_DATA: FormDataState = {
   project_title: "",
-  cover_image: "", // 🔧 RESTORED
+  cover_images: [],
   house_type: "",
   house_style: "",
-  num_storeys: "",
-  num_rooms: "",
   floor_area: "",
   spatial_requirements: [],
+  spatial_counts: {},
   design_preferences: [],
-  reference_images: [],
   lot_area: "",
   lot_images: [],
   street_address: "",
@@ -154,19 +150,25 @@ export default function CreateRequestScreen() {
 
   const getInitialData = (): FormDataState => {
     if (isFromPurchase) {
+      // 🔧 SAFER INITIALIZATION: Robustly handle coverImage param
+      const coverImgParam = params.coverImage;
+      const initialCovers = coverImgParam
+        ? Array.isArray(coverImgParam)
+          ? coverImgParam
+          : [coverImgParam as string]
+        : [];
+
       return {
         project_title: params.designTitle
           ? `Customization: ${params.designTitle}`
           : "",
-        cover_image: (params.coverImage as string) || "", // 🔧 RESTORED
+        cover_images: initialCovers,
         house_type: (params.houseType as string) || "",
         house_style: (params.designStyle as string) || "",
-        num_storeys: (params.numStoreys as string) || "1",
-        num_rooms: (params.numRooms as string) || "1",
         floor_area: (params.floorArea as string) || "",
         spatial_requirements: [],
+        spatial_counts: {},
         design_preferences: [],
-        reference_images: [],
         lot_area: "",
         lot_images: [],
         street_address: "",
@@ -248,10 +250,29 @@ export default function CreateRequestScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const toggleArrayItem = (
-    field: "spatial_requirements" | "design_preferences",
-    item: string,
-  ) => {
+  const toggleSpatialRequirement = (item: string) => {
+    setFormData((prev) => {
+      const current = prev.spatial_requirements;
+      if (current.includes(item)) {
+        const newReqs = current.filter((i) => i !== item);
+        const newCounts = { ...prev.spatial_counts };
+        delete newCounts[item];
+        return {
+          ...prev,
+          spatial_requirements: newReqs,
+          spatial_counts: newCounts,
+        };
+      } else {
+        return {
+          ...prev,
+          spatial_requirements: [...current, item],
+          spatial_counts: { ...prev.spatial_counts, [item]: "" },
+        };
+      }
+    });
+  };
+
+  const toggleArrayItem = (field: "design_preferences", item: string) => {
     setFormData((prev) => {
       const current = prev[field];
       if (current.includes(item)) {
@@ -262,21 +283,36 @@ export default function CreateRequestScreen() {
     });
   };
 
-  const handleImagePick = async (field: keyof FormDataState) => {
+  const handleCoverImagesPick = async () => {
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (permissionResult.granted === false) {
       Alert.alert("Permission Required", "Camera roll permission is required!");
       return;
     }
+
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
+      allowsMultipleSelection: true,
       quality: 0.8,
     });
-    if (!result.canceled) {
-      updateField(field, result.assets[0].uri);
+
+    if (!result.canceled && result.assets) {
+      const newImages = result.assets.map((asset) => asset.uri);
+      // 🔧 SAFE UPDATE: Fallback to empty array if undefined
+      updateField("cover_images", [
+        ...(formData.cover_images || []),
+        ...newImages,
+      ]);
     }
+  };
+
+  const removeCoverImage = (index: number) => {
+    // 🔧 SAFE UPDATE: Fallback to empty array if undefined
+    const updatedImages = (formData.cover_images || []).filter(
+      (_, i) => i !== index,
+    );
+    updateField("cover_images", updatedImages);
   };
 
   const handleMultipleImagesPick = async () => {
@@ -295,43 +331,15 @@ export default function CreateRequestScreen() {
 
     if (!result.canceled && result.assets) {
       const newImages = result.assets.map((asset) => asset.uri);
-      updateField("lot_images", [...formData.lot_images, ...newImages]);
-    }
-  };
-
-  const handleReferenceImagesPick = async () => {
-    const permissionResult =
-      await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (permissionResult.granted === false) {
-      Alert.alert("Permission Required", "Camera roll permission is required!");
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets) {
-      const newImages = result.assets.map((asset) => asset.uri);
-      updateField("reference_images", [
-        ...formData.reference_images,
-        ...newImages,
-      ]);
+      updateField("lot_images", [...(formData.lot_images || []), ...newImages]);
     }
   };
 
   const removeLotImage = (index: number) => {
-    const updatedImages = formData.lot_images.filter((_, i) => i !== index);
-    updateField("lot_images", updatedImages);
-  };
-
-  const removeReferenceImage = (index: number) => {
-    const updatedImages = formData.reference_images.filter(
+    const updatedImages = (formData.lot_images || []).filter(
       (_, i) => i !== index,
     );
-    updateField("reference_images", updatedImages);
+    updateField("lot_images", updatedImages);
   };
 
   const validateStep = () => {
@@ -341,11 +349,20 @@ export default function CreateRequestScreen() {
           !formData.project_title ||
           !formData.house_type ||
           !formData.house_style ||
-          !formData.num_storeys ||
-          !formData.num_rooms ||
           !formData.floor_area
         ) {
           Alert.alert("Error", "Please fill in all required fields");
+          return false;
+        }
+
+        const missingCounts = (formData.spatial_requirements || []).filter(
+          (req) => !formData.spatial_counts[req]?.trim(),
+        );
+        if (missingCounts.length > 0) {
+          Alert.alert(
+            "Error",
+            `Please enter the quantity for: ${missingCounts.join(", ")}`,
+          );
           return false;
         }
         break;
@@ -422,19 +439,25 @@ export default function CreateRequestScreen() {
     setUploadingImages(true);
 
     try {
-      // 🔧 RESTORED: Upload cover image to Cloudinary if it's a local file
-      let coverImageUrl = formData.cover_image;
-      if (formData.cover_image && !formData.cover_image.startsWith("http")) {
-        const uploadedUrl = await uploadImageToCloudinary(
-          formData.cover_image,
-          "project_cover_image",
-        );
-        if (uploadedUrl) {
-          coverImageUrl = uploadedUrl;
-        } else {
-          Alert.alert("Error", "Failed to upload cover image");
-          setUploadingImages(false);
-          return;
+      // 🔧 SAFE UPDATE: Ensure cover_images is an array
+      const coverImagesArray = formData.cover_images || [];
+      const uploadedCoverImages: string[] = [];
+
+      for (const imageUri of coverImagesArray) {
+        if (imageUri && !imageUri.startsWith("http")) {
+          const uploadedUrl = await uploadImageToCloudinary(
+            imageUri,
+            "project_cover_image",
+          );
+          if (uploadedUrl) {
+            uploadedCoverImages.push(uploadedUrl);
+          } else {
+            Alert.alert("Error", "Failed to upload cover image");
+            setUploadingImages(false);
+            return;
+          }
+        } else if (imageUri) {
+          uploadedCoverImages.push(imageUri);
         }
       }
 
@@ -455,18 +478,39 @@ export default function CreateRequestScreen() {
           .replace(/[^a-z]/g, "_")
           .replace(/_+/g, "_"),
       );
-      payload.append("num_storeys", formData.num_storeys);
-      payload.append("num_rooms", formData.num_rooms);
+
+      const numStoreys = formData.spatial_counts["Multi-Storey"] || "1";
+      let totalRooms = 0;
+      Object.entries(formData.spatial_counts).forEach(([key, val]) => {
+        if (key !== "Multi-Storey") {
+          totalRooms += parseInt(val) || 0;
+        }
+      });
+      const numRooms = totalRooms > 0 ? totalRooms.toString() : "1";
+
+      payload.append("num_storeys", numStoreys);
+      payload.append("num_rooms", numRooms);
+
       payload.append("floor_area", formData.floor_area);
       payload.append("lot_area", formData.lot_area);
 
-      if (formData.spatial_requirements.length > 0) {
+      const formattedSpatialReqs = (formData.spatial_requirements || []).map(
+        (req) => {
+          const count = formData.spatial_counts[req];
+          return count ? `${req}: ${count}` : req;
+        },
+      );
+
+      if (formattedSpatialReqs.length > 0) {
         payload.append(
           "spatial_requirements",
-          JSON.stringify(formData.spatial_requirements),
+          JSON.stringify(formattedSpatialReqs),
         );
       }
-      if (formData.design_preferences.length > 0) {
+
+      payload.append("spatial_counts", JSON.stringify(formData.spatial_counts));
+
+      if ((formData.design_preferences || []).length > 0) {
         payload.append(
           "design_preferences",
           JSON.stringify(formData.design_preferences),
@@ -521,21 +565,16 @@ export default function CreateRequestScreen() {
       if (formData.hoa_rules_details)
         payload.append("hoa_rules_details", formData.hoa_rules_details);
 
-      if (coverImageUrl) payload.append("cover_image", coverImageUrl);
-
-      for (let i = 0; i < formData.lot_images.length; i++) {
-        payload.append("lot_images", {
-          uri: formData.lot_images[i],
-          type: "image/jpeg",
-          name: `lot_image_${i}.jpg`,
-        } as any);
+      if (uploadedCoverImages.length > 0) {
+        payload.append("cover_images", JSON.stringify(uploadedCoverImages));
       }
 
-      for (let i = 0; i < formData.reference_images.length; i++) {
-        payload.append("reference_images", {
-          uri: formData.reference_images[i],
+      const lotImagesArray = formData.lot_images || [];
+      for (let i = 0; i < lotImagesArray.length; i++) {
+        payload.append("lot_images", {
+          uri: lotImagesArray[i],
           type: "image/jpeg",
-          name: `reference_image_${i}.jpg`,
+          name: `lot_image_${i}.jpg`,
         } as any);
       }
 
@@ -574,7 +613,7 @@ export default function CreateRequestScreen() {
     label: string,
     options: string[],
     selected: string[],
-    field: "spatial_requirements" | "design_preferences",
+    field: "design_preferences",
   ) => (
     <View style={styles.checkboxGroupContainer}>
       <Text style={styles.label}>{label}</Text>
@@ -587,10 +626,10 @@ export default function CreateRequestScreen() {
           <View
             style={[
               styles.checkbox,
-              selected.includes(option) && styles.checkboxChecked,
+              (selected || []).includes(option) && styles.checkboxChecked,
             ]}
           >
-            {selected.includes(option) && (
+            {(selected || []).includes(option) && (
               <Ionicons name="checkmark" size={14} color="#FFF" />
             )}
           </View>
@@ -600,120 +639,146 @@ export default function CreateRequestScreen() {
     </View>
   );
 
-  const renderHouseDetails = () => (
-    <View>
-      {/* 🔧 RESTORED: Cover Image Section */}
-      <Text style={styles.stepTitle}>Cover Image</Text>
-      <TouchableOpacity
-        style={styles.imageUploadBtn}
-        onPress={() => handleImagePick("cover_image")}
-      >
-        {formData.cover_image ? (
-          <Image
-            source={{ uri: formData.cover_image }}
-            style={styles.uploadedImage}
-          />
-        ) : (
-          <>
-            <Ionicons name="image-outline" size={32} color="#6B7280" />
-            <Text style={styles.uploadText}>Upload Cover Image</Text>
-          </>
+  const renderHouseDetails = () => {
+    const availableSpatialReqs =
+      formData.house_type === "Bungalow"
+        ? SPATIAL_REQUIREMENTS.filter((req) => req !== "Multi-Storey")
+        : SPATIAL_REQUIREMENTS;
+
+    // 🔧 SAFE UPDATE: Optional chaining and fallback for cover_images
+    const currentCoverImages = formData.cover_images || [];
+
+    return (
+      <View>
+        <Text style={styles.stepTitle}>Cover & Reference Images</Text>
+        <Text style={styles.helperText}>
+          These images will serve as both the cover and reference images for
+          your design inspiration.
+        </Text>
+        <TouchableOpacity
+          style={styles.imageUploadBtn}
+          onPress={handleCoverImagesPick}
+        >
+          <Ionicons name="images-outline" size={32} color="#6B7280" />
+          <Text style={styles.uploadText}>Add Cover & Reference Images</Text>
+        </TouchableOpacity>
+
+        {currentCoverImages.length > 0 && (
+          <View style={styles.imageGrid}>
+            {currentCoverImages.map((image, index) => (
+              <View key={index} style={styles.imageContainer}>
+                <Image source={{ uri: image }} style={styles.gridImage} />
+                <TouchableOpacity
+                  style={styles.removeImageButton}
+                  onPress={() => removeCoverImage(index)}
+                >
+                  <Ionicons name="close-circle" size={24} color="#EF4444" />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
         )}
-      </TouchableOpacity>
 
-      <Text style={styles.stepTitle}>House Details</Text>
-      <Text style={styles.stepDescription}>
-        Tell us about the house you want to design
-      </Text>
+        <Text style={styles.stepTitle}>House Details</Text>
+        <Text style={styles.stepDescription}>
+          Tell us about the house you want to design
+        </Text>
 
-      <OutlinedInput
-        label="Project Title *"
-        value={formData.project_title}
-        onChangeText={(v) => updateField("project_title", v)}
-        placeholder="e.g., Dream Family Home"
-      />
+        <OutlinedInput
+          label="Project Title *"
+          value={formData.project_title}
+          onChangeText={(v) => updateField("project_title", v)}
+          placeholder="e.g., Dream Family Home"
+        />
 
-      <CustomDropdown
-        label="House Type *"
-        options={HOUSE_TYPES}
-        selectedValue={formData.house_type}
-        onSelect={(val) => updateField("house_type", val)}
-      />
+        <CustomDropdown
+          label="House Type *"
+          options={HOUSE_TYPES}
+          selectedValue={formData.house_type}
+          onSelect={(val) => {
+            updateField("house_type", val);
+            if (val === "Bungalow") {
+              setFormData((prev) => {
+                const newReqs = (prev.spatial_requirements || []).filter(
+                  (r) => r !== "Multi-Storey",
+                );
+                const newCounts = { ...prev.spatial_counts };
+                delete newCounts["Multi-Storey"];
+                return {
+                  ...prev,
+                  spatial_requirements: newReqs,
+                  spatial_counts: newCounts,
+                };
+              });
+            }
+          }}
+        />
 
-      <CustomDropdown
-        label="House Style *"
-        options={HOUSE_STYLES}
-        selectedValue={formData.house_style}
-        onSelect={(val) => updateField("house_style", val)}
-      />
+        <CustomDropdown
+          label="House Style *"
+          options={HOUSE_STYLES}
+          selectedValue={formData.house_style}
+          onSelect={(val) => updateField("house_style", val)}
+        />
 
-      <View style={styles.row}>
-        <View style={styles.halfInput}>
-          <OutlinedInput
-            label="No. of Storeys *"
-            value={formData.num_storeys}
-            onChangeText={(v) => updateField("num_storeys", v)}
-            keyboardType="number-pad"
-          />
-        </View>
-        <View style={styles.halfInput}>
-          <OutlinedInput
-            label="No. of Rooms *"
-            value={formData.num_rooms}
-            onChangeText={(v) => updateField("num_rooms", v)}
-            keyboardType="number-pad"
-          />
-        </View>
-      </View>
+        <OutlinedInput
+          label="Floor Area (sqm) *"
+          value={formData.floor_area}
+          onChangeText={(v) => updateField("floor_area", v)}
+          keyboardType="decimal-pad"
+          placeholder="e.g., 120"
+        />
 
-      <OutlinedInput
-        label="Floor Area (sqm) *"
-        value={formData.floor_area}
-        onChangeText={(v) => updateField("floor_area", v)}
-        keyboardType="decimal-pad"
-        placeholder="e.g., 120"
-      />
-
-      {renderCheckboxGroup(
-        "Spatial Requirements",
-        SPATIAL_REQUIREMENTS,
-        formData.spatial_requirements,
-        "spatial_requirements",
-      )}
-
-      {renderCheckboxGroup(
-        "Design Preferences",
-        DESIGN_PREFERENCES,
-        formData.design_preferences,
-        "design_preferences",
-      )}
-
-      <Text style={styles.label}>Reference Images for Design Inspiration</Text>
-      <TouchableOpacity
-        style={styles.imageUploadBtn}
-        onPress={handleReferenceImagesPick}
-      >
-        <Ionicons name="images-outline" size={32} color="#6B7280" />
-        <Text style={styles.uploadText}>Add Reference Images</Text>
-      </TouchableOpacity>
-
-      {formData.reference_images.length > 0 && (
-        <View style={styles.imageGrid}>
-          {formData.reference_images.map((image, index) => (
-            <View key={index} style={styles.imageContainer}>
-              <Image source={{ uri: image }} style={styles.gridImage} />
+        <Text style={styles.label}>Spatial Requirements</Text>
+        {availableSpatialReqs.map((option) => {
+          const isChecked = (formData.spatial_requirements || []).includes(
+            option,
+          );
+          return (
+            <View key={option} style={styles.spatialRequirementItem}>
               <TouchableOpacity
-                style={styles.removeImageButton}
-                onPress={() => removeReferenceImage(index)}
+                style={styles.checkboxItem}
+                onPress={() => toggleSpatialRequirement(option)}
               >
-                <Ionicons name="close-circle" size={24} color="#EF4444" />
+                <View
+                  style={[styles.checkbox, isChecked && styles.checkboxChecked]}
+                >
+                  {isChecked && (
+                    <Ionicons name="checkmark" size={14} color="#FFF" />
+                  )}
+                </View>
+                <Text style={styles.checkboxLabel}>{option}</Text>
               </TouchableOpacity>
+              {isChecked && (
+                <TextInput
+                  style={styles.spatialCountInput}
+                  placeholder={`Enter quantity for ${option.toLowerCase()}`}
+                  value={formData.spatial_counts[option] || ""}
+                  onChangeText={(val) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      spatial_counts: {
+                        ...(prev.spatial_counts || {}),
+                        [option]: val,
+                      },
+                    }));
+                  }}
+                  keyboardType="number-pad"
+                />
+              )}
             </View>
-          ))}
-        </View>
-      )}
-    </View>
-  );
+          );
+        })}
+
+        {renderCheckboxGroup(
+          "Design Preferences",
+          DESIGN_PREFERENCES,
+          formData.design_preferences || [],
+          "design_preferences",
+        )}
+      </View>
+    );
+  };
 
   const renderLotInformation = () => (
     <View>
@@ -739,9 +804,9 @@ export default function CreateRequestScreen() {
         <Text style={styles.uploadText}>Add Lot Images</Text>
       </TouchableOpacity>
 
-      {formData.lot_images.length > 0 && (
+      {(formData.lot_images || []).length > 0 && (
         <View style={styles.imageGrid}>
-          {formData.lot_images.map((image, index) => (
+          {(formData.lot_images || []).map((image, index) => (
             <View key={index} style={styles.imageContainer}>
               <Image source={{ uri: image }} style={styles.gridImage} />
               <TouchableOpacity
@@ -962,6 +1027,16 @@ export default function CreateRequestScreen() {
       .filter((part) => part && part.trim() !== "")
       .join(", ");
 
+    const numStoreys = formData.spatial_counts["Multi-Storey"] || "1";
+    let totalRooms = 0;
+    Object.entries(formData.spatial_counts || {}).forEach(([key, val]) => {
+      if (key !== "Multi-Storey") {
+        totalRooms += parseInt(val) || 0;
+      }
+    });
+    const numRooms = totalRooms > 0 ? totalRooms.toString() : "1";
+    const currentCoverImages = formData.cover_images || [];
+
     return (
       <View>
         <Text style={styles.stepTitle}>Review Your Request</Text>
@@ -974,26 +1049,31 @@ export default function CreateRequestScreen() {
           <ReviewRow label="Project Title" value={formData.project_title} />
           <ReviewRow label="House Type" value={formData.house_type} />
           <ReviewRow label="House Style" value={formData.house_style} />
-          <ReviewRow
-            label="Storeys / Rooms"
-            value={`${formData.num_storeys} / ${formData.num_rooms}`}
-          />
+
+          <ReviewRow label="Storeys" value={numStoreys} />
+          <ReviewRow label="Rooms/Areas" value={numRooms} />
+
           <ReviewRow label="Floor Area" value={`${formData.floor_area} sqm`} />
-          {formData.spatial_requirements.length > 0 && (
+          {(formData.spatial_requirements || []).length > 0 && (
             <ReviewRow
               label="Spatial Req."
-              value={formData.spatial_requirements.join(", ")}
+              value={(formData.spatial_requirements || [])
+                .map((req) => {
+                  const count = formData.spatial_counts[req];
+                  return count ? `${req} (${count})` : req;
+                })
+                .join(", ")}
             />
           )}
-          {formData.design_preferences.length > 0 && (
+          {(formData.design_preferences || []).length > 0 && (
             <ReviewRow
               label="Preferences"
-              value={formData.design_preferences.join(", ")}
+              value={(formData.design_preferences || []).join(", ")}
             />
           )}
           <ReviewRow
-            label="Ref. Images"
-            value={`${formData.reference_images.length} image(s)`}
+            label="Cover/Ref. Images"
+            value={`${currentCoverImages.length} image(s)`}
           />
         </View>
 
@@ -1009,7 +1089,7 @@ export default function CreateRequestScreen() {
           )}
           <ReviewRow
             label="Lot Images"
-            value={`${formData.lot_images.length} image(s)`}
+            value={`${(formData.lot_images || []).length} image(s)`}
           />
           {formData.lot_classification && (
             <ReviewRow
@@ -1262,6 +1342,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 10,
   },
+  helperText: {
+    fontSize: 13,
+    fontFamily: "Inter-Regular",
+    color: "#6B7280",
+    marginBottom: 12,
+    lineHeight: 18,
+  },
   sectionLabel: {
     fontSize: 16,
     fontFamily: "Inter-SemiBold",
@@ -1360,6 +1447,23 @@ const styles = StyleSheet.create({
     color: "#111827",
     flex: 1,
   },
+
+  spatialRequirementItem: {
+    marginBottom: 12,
+  },
+  spatialCountInput: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    fontFamily: "Inter-Regular",
+    color: "#111827",
+    backgroundColor: "#F9FAFB",
+    marginTop: 8,
+    marginLeft: 30,
+  },
+
   reviewSection: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,

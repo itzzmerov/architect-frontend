@@ -26,6 +26,7 @@ export default function RequestDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [isApproving, setIsApproving] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
 
   const [showProposalsModal, setShowProposalsModal] = useState(false);
   const [proposals, setProposals] = useState<any[]>([]);
@@ -77,6 +78,36 @@ export default function RequestDetailScreen() {
       websocketService.off("project_status_updated", handleProjectUpdate);
     };
   }, [id, refreshData]);
+
+  // 🔧 UPDATED: Handle cover_images array instead of single cover_image
+  const getValidCoverImages = () => {
+    if (
+      request?.cover_images &&
+      Array.isArray(request.cover_images) &&
+      request.cover_images.length > 0
+    ) {
+      return request.cover_images;
+    }
+    if (
+      request?.pre_made_design?.cover_images &&
+      Array.isArray(request.pre_made_design.cover_images) &&
+      request.pre_made_design.cover_images.length > 0
+    ) {
+      return request.pre_made_design.cover_images;
+    }
+    return [];
+  };
+
+  // 🔧 NEW: Carousel logic for multiple cover images
+  React.useEffect(() => {
+    const validCoverImages = getValidCoverImages();
+    if (validCoverImages.length > 1) {
+      const interval = setInterval(() => {
+        setCurrentIndex((prev) => (prev + 1) % validCoverImages.length);
+      }, 5000);
+      return () => clearInterval(interval);
+    }
+  }, [request]);
 
   const handleDesignAction = async (action: "approve" | "revision") => {
     setIsApproving(true);
@@ -183,35 +214,6 @@ export default function RequestDetailScreen() {
     }
   };
 
-  // 🔧 NEW: Helpers to safely parse arrays that might be stored as JSON strings
-  const getArrayText = (val: any) => {
-    if (!val) return "";
-    if (Array.isArray(val)) return val.join(", ");
-    if (typeof val === "string") {
-      try {
-        const parsed = JSON.parse(val);
-        return Array.isArray(parsed) ? parsed.join(", ") : val;
-      } catch {
-        return val;
-      }
-    }
-    return String(val);
-  };
-
-  const getImagesArray = (images: any) => {
-    if (!images) return [];
-    if (Array.isArray(images)) return images;
-    if (typeof images === "string") {
-      try {
-        const parsed = JSON.parse(images);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    }
-    return [];
-  };
-
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
@@ -289,20 +291,7 @@ export default function RequestDetailScreen() {
 
   const statusColor = getStatusColor(request.status);
   const isPreMadeDesign = !!request.pre_made_design;
-
-  const getValidCoverImage = () => {
-    const img = request.cover_image;
-    if (
-      typeof img === "string" &&
-      img.startsWith("http") &&
-      !img.includes("/media/https")
-    ) {
-      return img;
-    }
-    return request.pre_made_design?.cover_image || null;
-  };
-
-  const validCoverImage = getValidCoverImage();
+  const validCoverImages = getValidCoverImages();
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -322,19 +311,27 @@ export default function RequestDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.coverImageContainer}>
-          {validCoverImage ? (
+          {validCoverImages.length > 0 ? (
             <TouchableOpacity
               activeOpacity={0.9}
-              onPress={() => setPreviewImage(validCoverImage)}
+              onPress={() => setPreviewImage(validCoverImages[currentIndex])}
             >
               <Image
-                source={{ uri: validCoverImage }}
+                source={{ uri: validCoverImages[currentIndex] }}
                 style={styles.coverImage}
                 resizeMode="cover"
               />
               <View style={styles.zoomOverlay}>
                 <Ionicons name="expand-outline" size={24} color="#FFFFFF" />
               </View>
+              {validCoverImages.length > 1 && (
+                <View style={styles.imageCountBadge}>
+                  <Ionicons name="images" size={14} color="#FFFFFF" />
+                  <Text style={styles.imageCountText}>
+                    {validCoverImages.length}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           ) : (
             <View style={styles.coverImagePlaceholder}>
@@ -344,6 +341,21 @@ export default function RequestDetailScreen() {
               </Text>
             </View>
           )}
+
+          {validCoverImages.length > 1 && (
+            <View style={styles.paginationContainer}>
+              {validCoverImages.map((_: any, idx: number) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.paginationDot,
+                    idx === currentIndex && styles.paginationDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+          )}
+
           <View
             style={[styles.statusBadge, { backgroundColor: statusColor.bg }]}
           >
@@ -427,35 +439,44 @@ export default function RequestDetailScreen() {
           </View>
         )}
 
-        {/* 🔧 UPDATED: House Details now includes House Style and Spatial Requirements */}
+        {/* 🔧 UPDATED: House Details aligned with new schema */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>House Details</Text>
           <DetailRow
             label="House Type"
-            value={request.house_type?.replace(/_/g, " ")}
+            value={request.house_type?.replace(/_/g, " ") || "N/A"}
           />
           <DetailRow
             label="House Style"
             value={
               request.house_style?.replace(/_/g, " ") ||
-              request.design_style?.replace(/_/g, " ")
+              request.design_style?.replace(/_/g, " ") ||
+              "N/A"
             }
           />
-          <DetailRow label="Storeys" value={request.num_storeys} />
-          <DetailRow label="Rooms" value={request.num_rooms} />
-          <DetailRow label="Floor Area" value={`${request.floor_area} sqm`} />
-          {request.spatial_requirements && (
-            <DetailRow
-              label="Spatial Req."
-              value={getArrayText(request.spatial_requirements)}
-            />
-          )}
+          <DetailRow
+            label="Floor Area"
+            value={`${request.floor_area || "N/A"} sqm`}
+          />
+          {request.spatial_requirements &&
+            request.spatial_requirements.length > 0 && (
+              <DetailRow
+                label="Spatial Req."
+                value={request.spatial_requirements.join(", ")}
+              />
+            )}
         </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Lot Information</Text>
-          <DetailRow label="Lot Area" value={`${request.lot_area} sqm`} />
-          <DetailRow label="Location" value={request.location_address} />
+          <DetailRow
+            label="Lot Area"
+            value={`${request.lot_area || "N/A"} sqm`}
+          />
+          <DetailRow
+            label="Location"
+            value={request.location_address || "N/A"}
+          />
           {request.lot_classification && (
             <DetailRow
               label="Classification"
@@ -499,38 +520,18 @@ export default function RequestDetailScreen() {
             </View>
           )}
 
-          {(request.lot_images?.length > 0 || request.lot_image) && (
+          {request.lot_images && request.lot_images.length > 0 && (
             <View style={styles.lotImagesContainer}>
               <Text style={styles.inputLabel}>Lot Images</Text>
               <View style={styles.imageGrid}>
-                {request.lot_images ? (
-                  request.lot_images.map((image: string, index: number) => (
-                    <TouchableOpacity
-                      key={index}
-                      style={styles.imageContainer}
-                      onPress={() => setPreviewImage(image)}
-                      activeOpacity={0.8}
-                    >
-                      <Image source={{ uri: image }} style={styles.gridImage} />
-                      <View style={styles.imageOverlay}>
-                        <Ionicons
-                          name="expand-outline"
-                          size={20}
-                          color="#FFFFFF"
-                        />
-                      </View>
-                    </TouchableOpacity>
-                  ))
-                ) : (
+                {request.lot_images.map((image: string, index: number) => (
                   <TouchableOpacity
+                    key={index}
                     style={styles.imageContainer}
-                    onPress={() => setPreviewImage(request.lot_image)}
+                    onPress={() => setPreviewImage(image)}
                     activeOpacity={0.8}
                   >
-                    <Image
-                      source={{ uri: request.lot_image }}
-                      style={styles.gridImage}
-                    />
+                    <Image source={{ uri: image }} style={styles.gridImage} />
                     <View style={styles.imageOverlay}>
                       <Ionicons
                         name="expand-outline"
@@ -539,21 +540,22 @@ export default function RequestDetailScreen() {
                       />
                     </View>
                   </TouchableOpacity>
-                )}
+                ))}
               </View>
             </View>
           )}
         </View>
 
-        {/* 🔧 UPDATED: Design Preferences now includes Design Preferences array */}
+        {/* 🔧 UPDATED: Design Preferences */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Design Preferences</Text>
-          {request.design_preferences && (
-            <DetailRow
-              label="Preferences"
-              value={getArrayText(request.design_preferences)}
-            />
-          )}
+          {request.design_preferences &&
+            request.design_preferences.length > 0 && (
+              <DetailRow
+                label="Preferences"
+                value={request.design_preferences.join(", ")}
+              />
+            )}
           {request.preferred_preferences && (
             <DetailRow
               label="Custom Features"
@@ -573,34 +575,6 @@ export default function RequestDetailScreen() {
             />
           )}
         </View>
-
-        {/* 🔧 NEW: Reference Images Section */}
-        {getImagesArray(request.reference_images).length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Reference Images</Text>
-            <View style={styles.imageGrid}>
-              {getImagesArray(request.reference_images).map(
-                (image: string, index: number) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={styles.imageContainer}
-                    onPress={() => setPreviewImage(image)}
-                    activeOpacity={0.8}
-                  >
-                    <Image source={{ uri: image }} style={styles.gridImage} />
-                    <View style={styles.imageOverlay}>
-                      <Ionicons
-                        name="expand-outline"
-                        size={20}
-                        color="#FFFFFF"
-                      />
-                    </View>
-                  </TouchableOpacity>
-                ),
-              )}
-            </View>
-          </View>
-        )}
 
         {request.additional_notes && (
           <View style={styles.section}>
@@ -986,6 +960,43 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.6)",
     borderRadius: 20,
     padding: 8,
+  },
+  imageCountBadge: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  imageCountText: {
+    fontSize: 12,
+    fontFamily: "Inter-SemiBold",
+    color: "#FFFFFF",
+  },
+  paginationContainer: {
+    position: "absolute",
+    bottom: 12,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+  },
+  paginationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(255, 255, 255, 0.5)",
+  },
+  paginationDotActive: {
+    backgroundColor: "#FFFFFF",
+    width: 20,
   },
   statusBadge: {
     position: "absolute",
