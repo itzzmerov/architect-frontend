@@ -1,26 +1,27 @@
-import { Ionicons } from "@expo/vector-icons";
-import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  RefreshControl,
-  StatusBar as RNStatusBar,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
   View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Image,
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
+  StatusBar as RNStatusBar,
+  Modal,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import StickyHeader from "../../components/StickyHeader";
-import { useAuthStore } from "../../store/authStore";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import api from "../../utils/api";
 import websocketService from "../../utils/websocket";
+import { formatBudget } from "../../utils/formatters";
+import { useAuthStore } from "../../store/authStore";
+import StickyHeader from "../../components/StickyHeader";
 
 RNStatusBar.setBarStyle("dark-content");
 RNStatusBar.setBackgroundColor("transparent");
@@ -42,6 +43,9 @@ export default function DesignerProjectsScreen() {
 
   const [availableCount, setAvailableCount] = useState(0);
 
+  // 🔧 NEW: State for the 10-second auto-rotating carousel
+  const [carouselIndex, setCarouselIndex] = useState(0);
+
   const [showProposalModal, setShowProposalModal] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(
     null,
@@ -57,6 +61,30 @@ export default function DesignerProjectsScreen() {
       isMountedRef.current = false;
     };
   }, []);
+
+  // 🔧 NEW: 10-second interval to advance the carousel index
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCarouselIndex((prev) => prev + 1);
+    }, 10000); // 10 seconds
+    return () => clearInterval(interval);
+  }, []);
+
+  // 🔧 NEW: Helper to safely parse cover_images (handles arrays or JSON strings)
+  const getImages = (req: any) => {
+    if (req.cover_images) {
+      if (Array.isArray(req.cover_images)) return req.cover_images;
+      if (typeof req.cover_images === "string") {
+        try {
+          const parsed = JSON.parse(req.cover_images);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+    }
+    return req.cover_image ? [req.cover_image] : [];
+  };
 
   const refreshData = useCallback(async () => {
     try {
@@ -233,10 +261,12 @@ export default function DesignerProjectsScreen() {
   const handleChatClient = async (request: any) => {
     if (request?.client) {
       try {
+        // 🔧 UPDATED: Safely get the first cover image
+        const images = getImages(request);
         const sharePayload = {
           id: request.id,
           title: request.project_title,
-          cover_image: request.cover_image,
+          cover_image: images.length > 0 ? images[0] : undefined,
           house_type: request.house_type?.replace("_", " "),
           floor_area: request.floor_area,
           location_address: request.location_address,
@@ -268,10 +298,12 @@ export default function DesignerProjectsScreen() {
 
   const handleShareProject = async (request: any) => {
     try {
+      // 🔧 UPDATED: Safely get the first cover image
+      const images = getImages(request);
       const sharePayload = {
         id: request.id,
         title: request.project_title,
-        cover_image: request.cover_image,
+        cover_image: images.length > 0 ? images[0] : undefined,
         house_type: request.house_type?.replace("_", " "),
         floor_area: request.floor_area,
         location_address: request.location_address,
@@ -383,6 +415,13 @@ export default function DesignerProjectsScreen() {
                   (request.status === "pending_requests" &&
                     !request.has_my_proposal));
 
+              // 🔧 UPDATED: Get images and calculate current carousel image
+              const images = getImages(request);
+              const currentImage =
+                images.length > 0
+                  ? images[carouselIndex % images.length]
+                  : null;
+
               return (
                 <View key={request.id} style={styles.requestCard}>
                   <TouchableOpacity
@@ -396,9 +435,9 @@ export default function DesignerProjectsScreen() {
                     activeOpacity={0.8}
                   >
                     <View style={styles.cardImageContainer}>
-                      {request.cover_image ? (
+                      {currentImage ? (
                         <Image
-                          source={{ uri: request.cover_image }}
+                          source={{ uri: currentImage }}
                           style={styles.cardImage}
                           resizeMode="cover"
                         />
@@ -536,7 +575,6 @@ export default function DesignerProjectsScreen() {
                       </TouchableOpacity>
                     )}
 
-                    {/* 🔧 UPDATED: View AR button now shows for Design Approval Waiting, Reuploaded, and Completed */}
                     {[
                       "design_approval_waiting",
                       "design_reuploaded",

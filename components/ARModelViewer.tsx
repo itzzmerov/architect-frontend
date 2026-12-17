@@ -251,6 +251,7 @@ export default function ARModelViewer({
   const activeObject = useARStore((state) => state.activeObject);
   const setActiveObject = useARStore((state) => state.setActiveObject);
   const addPlacedObject = useARStore((state) => state.addPlacedObject);
+  const clearPlacedObjects = useARStore((state) => state.clearPlacedObjects); // 🔧 ADDED
   const cameraTransform = useARStore((state) => state.cameraTransform);
 
   const modelScale = useARStore((state) => state.modelScale);
@@ -379,6 +380,24 @@ export default function ARModelViewer({
     setShowRotateSlider(false);
     setShowMoveYSlider(false);
     setShowMoveXSlider(false);
+  };
+
+  // 🔧 NEW: Function to clear all placed objects with a confirmation alert
+  const handleClearObjects = () => {
+    Alert.alert(
+      "Clear Objects",
+      "Are you sure you want to remove all placed objects from the scene?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear",
+          style: "destructive",
+          onPress: () => {
+            clearPlacedObjects();
+          },
+        },
+      ],
+    );
   };
 
   const toggleSlider = (slider: "distance" | "rotate" | "moveY" | "moveX") => {
@@ -913,6 +932,7 @@ export default function ARModelViewer({
             </View>
           )}
 
+        {/* 🔧 UPDATED: Added "Clear All" button to remove placed objects */}
         {arInitialized && arMode === "placed" && (
           <View style={styles.placedContainer}>
             <Text style={styles.placedText}>
@@ -924,14 +944,21 @@ export default function ARModelViewer({
                 onPress={handleResetPlacement}
               >
                 <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                <Text style={styles.placedActionText}>Adjust Again</Text>
+                <Text style={styles.placedActionText}>Adjust</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.placedActionButton}
                 onPress={() => setShowObjectSelector(true)}
               >
                 <Ionicons name="cube" size={18} color="#FFFFFF" />
-                <Text style={styles.placedActionText}>Place Object</Text>
+                <Text style={styles.placedActionText}>Add Object</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.placedActionButton, styles.clearButton]}
+                onPress={handleClearObjects}
+              >
+                <Ionicons name="trash" size={18} color="#FFFFFF" />
+                <Text style={styles.placedActionText}>Clear Objects</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1195,7 +1222,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 12,
   },
-  placedButtonsRow: { flexDirection: "row", gap: 12 },
+  placedButtonsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 12,
+  },
   placedActionButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -1205,6 +1237,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 20,
     gap: 8,
+  },
+  clearButton: {
+    backgroundColor: "#EF4444",
   },
   placedActionText: {
     fontSize: 14,

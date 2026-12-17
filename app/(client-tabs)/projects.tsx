@@ -1,26 +1,26 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import {
-  ActivityIndicator,
-  Alert,
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
   Image,
-  Modal,
+  ActivityIndicator,
   RefreshControl,
   StatusBar as RNStatusBar,
-  ScrollView,
-  StyleSheet,
-  Text,
+  Alert,
+  Modal,
   TextInput,
-  TouchableOpacity,
-  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import StickyHeader from "../../components/StickyHeader";
-import { useAuthStore } from "../../store/authStore";
+import { useRouter, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import api from "../../utils/api";
-import { formatBudget } from "../../utils/formatters";
 import websocketService from "../../utils/websocket";
+import { useAuthStore } from "../../store/authStore";
+import StickyHeader from "../../components/StickyHeader";
+import { formatBudget } from "../../utils/formatters";
 
 RNStatusBar.setBarStyle("dark-content");
 RNStatusBar.setBackgroundColor("transparent");
@@ -57,6 +57,9 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // 🔧 NEW: State for the 10-second auto-rotating carousel
+  const [carouselIndex, setCarouselIndex] = useState(0);
+
   const [showProposalsModal, setShowProposalsModal] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(
     null,
@@ -71,6 +74,39 @@ export default function ProjectsScreen() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [selectedCancelId, setSelectedCancelId] = useState<number | null>(null);
+
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // 🔧 NEW: 10-second interval to advance the carousel index
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCarouselIndex((prev) => prev + 1);
+    }, 10000); // 10 seconds
+    return () => clearInterval(interval);
+  }, []);
+
+  // 🔧 NEW: Helper to safely parse cover_images (handles arrays or JSON strings)
+  const getImages = (item: any) => {
+    if (item.cover_images) {
+      if (Array.isArray(item.cover_images)) return item.cover_images;
+      if (typeof item.cover_images === "string") {
+        try {
+          const parsed = JSON.parse(item.cover_images);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+    }
+    return item.cover_image ? [item.cover_image] : [];
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -212,6 +248,10 @@ export default function ProjectsScreen() {
       purchase.terrain_types && purchase.terrain_types.length > 0
         ? purchase.terrain_types[0]
         : "";
+
+    // 🔧 UPDATED: Safely get the first cover image
+    const images = getImages(purchase);
+
     router.push({
       pathname: "/(client-tabs)/create-request",
       params: {
@@ -226,7 +266,7 @@ export default function ProjectsScreen() {
           purchase.design_style_display || purchase.design_style || "",
         budgetMin: purchase.budget_min?.toString() || "",
         budgetMax: purchase.budget_max?.toString() || "",
-        coverImage: purchase.design_cover_image || "",
+        coverImage: images.length > 0 ? images[0] : "",
         lotClassification:
           purchase.lot_classification_display ||
           purchase.lot_classification ||
@@ -443,106 +483,112 @@ export default function ProjectsScreen() {
               </View>
             ) : (
               <View style={styles.purchasesGrid}>
-                {purchases.map((purchase) => (
-                  <View key={purchase.id} style={styles.purchaseCard}>
-                    <View style={styles.purchaseImageContainer}>
-                      {purchase.design_cover_image ? (
-                        <Image
-                          source={{ uri: purchase.design_cover_image }}
-                          style={styles.purchaseImage}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <View style={styles.purchaseImagePlaceholder}>
-                          <Ionicons
-                            name="home-outline"
-                            size={32}
-                            color="#D1D5DB"
+                {purchases.map((purchase) => {
+                  // 🔧 UPDATED: Get images for purchased designs
+                  const images = getImages(purchase);
+                  const currentImage = images.length > 0 ? images[0] : null;
+
+                  return (
+                    <View key={purchase.id} style={styles.purchaseCard}>
+                      <View style={styles.purchaseImageContainer}>
+                        {currentImage ? (
+                          <Image
+                            source={{ uri: currentImage }}
+                            style={styles.purchaseImage}
+                            resizeMode="cover"
                           />
-                        </View>
-                      )}
-                      <View style={styles.approvedBadge}>
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={14}
-                          color="#059669"
-                        />
-                        <Text style={styles.approvedBadgeText}>Approved</Text>
-                      </View>
-                    </View>
-                    <View style={styles.purchaseContent}>
-                      <Text style={styles.purchaseTitle} numberOfLines={2}>
-                        {purchase.design_title}
-                      </Text>
-                      <View style={styles.purchaseMeta}>
-                        <Ionicons
-                          name="person-outline"
-                          size={12}
-                          color="#6B7280"
-                        />
-                        <Text style={styles.purchaseMetaText}>
-                          {purchase.designer_name || "Designer"}
-                        </Text>
-                      </View>
-                      <View style={styles.purchaseMeta}>
-                        <Ionicons
-                          name="home-outline"
-                          size={12}
-                          color="#6B7280"
-                        />
-                        <Text style={styles.purchaseMetaText}>
-                          {purchase.house_type_display || "House"}
-                        </Text>
-                      </View>
-                      <View style={styles.purchaseMeta}>
-                        <Ionicons
-                          name="resize-outline"
-                          size={12}
-                          color="#6B7280"
-                        />
-                        <Text style={styles.purchaseMetaText}>
-                          {purchase.num_rooms || 1}R •{" "}
-                          {purchase.lot_area_min || 0}-
-                          {purchase.lot_area_max || 0}m²
-                        </Text>
-                      </View>
-                      {purchase.price_offered && (
-                        <View style={styles.priceOfferedBadge}>
+                        ) : (
+                          <View style={styles.purchaseImagePlaceholder}>
+                            <Ionicons
+                              name="home-outline"
+                              size={32}
+                              color="#D1D5DB"
+                            />
+                          </View>
+                        )}
+                        <View style={styles.approvedBadge}>
                           <Ionicons
-                            name="cash-outline"
-                            size={12}
+                            name="checkmark-circle"
+                            size={14}
                             color="#059669"
                           />
-                          <Text style={styles.priceOfferedText}>
-                            Offered: ₱{formatBudget(purchase.price_offered)}
+                          <Text style={styles.approvedBadgeText}>Approved</Text>
+                        </View>
+                      </View>
+                      <View style={styles.purchaseContent}>
+                        <Text style={styles.purchaseTitle} numberOfLines={2}>
+                          {purchase.design_title}
+                        </Text>
+                        <View style={styles.purchaseMeta}>
+                          <Ionicons
+                            name="person-outline"
+                            size={12}
+                            color="#6B7280"
+                          />
+                          <Text style={styles.purchaseMetaText}>
+                            {purchase.designer_name || "Designer"}
                           </Text>
                         </View>
-                      )}
-                      {purchase.message ? (
-                        <Text style={styles.purchaseNotes} numberOfLines={2}>
-                          {purchase.message}
-                        </Text>
-                      ) : (
-                        <Text style={styles.purchaseNotes}>
-                          No additional notes.
-                        </Text>
-                      )}
-                      <TouchableOpacity
-                        style={styles.createProjectBtn}
-                        onPress={() => handleCreateProject(purchase)}
-                      >
-                        <Ionicons
-                          name="add-circle-outline"
-                          size={16}
-                          color="#FFFFFF"
-                        />
-                        <Text style={styles.createProjectBtnText}>
-                          Create Project
-                        </Text>
-                      </TouchableOpacity>
+                        <View style={styles.purchaseMeta}>
+                          <Ionicons
+                            name="home-outline"
+                            size={12}
+                            color="#6B7280"
+                          />
+                          <Text style={styles.purchaseMetaText}>
+                            {purchase.house_type_display || "House"}
+                          </Text>
+                        </View>
+                        <View style={styles.purchaseMeta}>
+                          <Ionicons
+                            name="resize-outline"
+                            size={12}
+                            color="#6B7280"
+                          />
+                          <Text style={styles.purchaseMetaText}>
+                            {purchase.num_rooms || 1}R •{" "}
+                            {purchase.lot_area_min || 0}-
+                            {purchase.lot_area_max || 0}m²
+                          </Text>
+                        </View>
+                        {purchase.price_offered && (
+                          <View style={styles.priceOfferedBadge}>
+                            <Ionicons
+                              name="cash-outline"
+                              size={12}
+                              color="#059669"
+                            />
+                            <Text style={styles.priceOfferedText}>
+                              Offered: ₱{formatBudget(purchase.price_offered)}
+                            </Text>
+                          </View>
+                        )}
+                        {purchase.message ? (
+                          <Text style={styles.purchaseNotes} numberOfLines={2}>
+                            {purchase.message}
+                          </Text>
+                        ) : (
+                          <Text style={styles.purchaseNotes}>
+                            No additional notes.
+                          </Text>
+                        )}
+                        <TouchableOpacity
+                          style={styles.createProjectBtn}
+                          onPress={() => handleCreateProject(purchase)}
+                        >
+                          <Ionicons
+                            name="add-circle-outline"
+                            size={16}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.createProjectBtnText}>
+                            Create Project
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )
           ) : requests.length === 0 ? (
@@ -566,6 +612,14 @@ export default function ProjectsScreen() {
           ) : (
             requests.map((request) => {
               const statusStyle = getStatusStyle(request.status);
+
+              // 🔧 UPDATED: Get images and calculate current carousel image
+              const images = getImages(request);
+              const currentImage =
+                images.length > 0
+                  ? images[carouselIndex % images.length]
+                  : null;
+
               return (
                 <View key={request.id} style={styles.requestCard}>
                   <TouchableOpacity
@@ -578,9 +632,9 @@ export default function ProjectsScreen() {
                     activeOpacity={0.8}
                   >
                     <View style={styles.cardImageContainer}>
-                      {request.cover_image ? (
+                      {currentImage ? (
                         <Image
-                          source={{ uri: request.cover_image }}
+                          source={{ uri: currentImage }}
                           style={styles.cardImage}
                           resizeMode="cover"
                         />
@@ -713,10 +767,15 @@ export default function ProjectsScreen() {
                                   { action: "revision" },
                                 );
                                 if (request.designer) {
+                                  // 🔧 UPDATED: Safely get the first cover image
+                                  const reqImages = getImages(request);
                                   const projectInfo = {
                                     id: request.id,
                                     title: request.project_title,
-                                    cover_image: request.cover_image,
+                                    cover_image:
+                                      reqImages.length > 0
+                                        ? reqImages[0]
+                                        : null,
                                     house_type: request.house_type?.replace(
                                       "_",
                                       " ",
