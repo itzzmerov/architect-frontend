@@ -1,27 +1,27 @@
+import React, { useState, useRef, useMemo } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Image,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import OutlinedInput from "../../components/auth/OutlinedInput";
 import CustomDropdown from "../../components/auth/CustomDropdown";
 import DatePickerInput from "../../components/auth/DatePickerInput";
-import OutlinedInput from "../../components/auth/OutlinedInput";
 import LocationPicker from "../../components/LocationPicker";
-import philippineAddresses from "../../data/philippine_addresses.json";
-import { useAuthStore } from "../../store/authStore";
 import api from "../../utils/api";
+import { useAuthStore } from "../../store/authStore";
 import { formatBudget } from "../../utils/formatters";
+import philippineAddresses from "../../data/philippine_addresses.json";
 
 const STEPS = ["House Details", "Lot Information", "Budget & Notes", "Review"];
 
@@ -150,7 +150,6 @@ export default function CreateRequestScreen() {
 
   const getInitialData = (): FormDataState => {
     if (isFromPurchase) {
-      // 🔧 SAFER INITIALIZATION: Robustly handle coverImage param
       const coverImgParam = params.coverImage;
       const initialCovers = coverImgParam
         ? Array.isArray(coverImgParam)
@@ -252,7 +251,7 @@ export default function CreateRequestScreen() {
 
   const toggleSpatialRequirement = (item: string) => {
     setFormData((prev) => {
-      const current = prev.spatial_requirements;
+      const current = prev.spatial_requirements || [];
       if (current.includes(item)) {
         const newReqs = current.filter((i) => i !== item);
         const newCounts = { ...prev.spatial_counts };
@@ -263,12 +262,39 @@ export default function CreateRequestScreen() {
           spatial_counts: newCounts,
         };
       } else {
+        // 🔧 NEW: Start from 2 for Multi-Storey, 1 for others
+        const initialValue = item === "Multi-Storey" ? "2" : "1";
         return {
           ...prev,
           spatial_requirements: [...current, item],
-          spatial_counts: { ...prev.spatial_counts, [item]: "" },
+          spatial_counts: {
+            ...(prev.spatial_counts || {}),
+            [item]: initialValue,
+          },
         };
       }
+    });
+  };
+
+  // 🔧 NEW: Function to handle stepper + and - buttons
+  const updateSpatialCount = (option: string, increment: boolean) => {
+    setFormData((prev) => {
+      const currentCounts = prev.spatial_counts || {};
+      let currentVal = parseInt(currentCounts[option] || "1", 10);
+      if (isNaN(currentVal)) currentVal = option === "Multi-Storey" ? 2 : 1;
+
+      let newVal = increment ? currentVal + 1 : currentVal - 1;
+
+      const minVal = option === "Multi-Storey" ? 2 : 1;
+      if (newVal < minVal) newVal = minVal;
+
+      return {
+        ...prev,
+        spatial_counts: {
+          ...currentCounts,
+          [option]: newVal.toString(),
+        },
+      };
     });
   };
 
@@ -299,7 +325,6 @@ export default function CreateRequestScreen() {
 
     if (!result.canceled && result.assets) {
       const newImages = result.assets.map((asset) => asset.uri);
-      // 🔧 SAFE UPDATE: Fallback to empty array if undefined
       updateField("cover_images", [
         ...(formData.cover_images || []),
         ...newImages,
@@ -308,7 +333,6 @@ export default function CreateRequestScreen() {
   };
 
   const removeCoverImage = (index: number) => {
-    // 🔧 SAFE UPDATE: Fallback to empty array if undefined
     const updatedImages = (formData.cover_images || []).filter(
       (_, i) => i !== index,
     );
@@ -356,12 +380,15 @@ export default function CreateRequestScreen() {
         }
 
         const missingCounts = (formData.spatial_requirements || []).filter(
-          (req) => !formData.spatial_counts[req]?.trim(),
+          (req) => {
+            const val = formData.spatial_counts?.[req];
+            return !val || parseInt(val, 10) < (req === "Multi-Storey" ? 2 : 1);
+          },
         );
         if (missingCounts.length > 0) {
           Alert.alert(
             "Error",
-            `Please enter the quantity for: ${missingCounts.join(", ")}`,
+            `Please ensure the quantity is valid (Min 2 for Multi-Storey, Min 1 for others) for: ${missingCounts.join(", ")}`,
           );
           return false;
         }
@@ -439,7 +466,6 @@ export default function CreateRequestScreen() {
     setUploadingImages(true);
 
     try {
-      // 🔧 SAFE UPDATE: Ensure cover_images is an array
       const coverImagesArray = formData.cover_images || [];
       const uploadedCoverImages: string[] = [];
 
@@ -481,9 +507,9 @@ export default function CreateRequestScreen() {
 
       const numStoreys = formData.spatial_counts["Multi-Storey"] || "1";
       let totalRooms = 0;
-      Object.entries(formData.spatial_counts).forEach(([key, val]) => {
+      Object.entries(formData.spatial_counts || {}).forEach(([key, val]) => {
         if (key !== "Multi-Storey") {
-          totalRooms += parseInt(val) || 0;
+          totalRooms += parseInt(val, 10) || 0;
         }
       });
       const numRooms = totalRooms > 0 ? totalRooms.toString() : "1";
@@ -645,7 +671,6 @@ export default function CreateRequestScreen() {
         ? SPATIAL_REQUIREMENTS.filter((req) => req !== "Multi-Storey")
         : SPATIAL_REQUIREMENTS;
 
-    // 🔧 SAFE UPDATE: Optional chaining and fallback for cover_images
     const currentCoverImages = formData.cover_images || [];
 
     return (
@@ -749,22 +774,43 @@ export default function CreateRequestScreen() {
                 </View>
                 <Text style={styles.checkboxLabel}>{option}</Text>
               </TouchableOpacity>
+
+              {/* 🔧 NEW: Stepper Input Format */}
               {isChecked && (
-                <TextInput
-                  style={styles.spatialCountInput}
-                  placeholder={`Enter quantity for ${option.toLowerCase()}`}
-                  value={formData.spatial_counts[option] || ""}
-                  onChangeText={(val) => {
-                    setFormData((prev) => ({
-                      ...prev,
-                      spatial_counts: {
-                        ...(prev.spatial_counts || {}),
-                        [option]: val,
-                      },
-                    }));
-                  }}
-                  keyboardType="number-pad"
-                />
+                <View style={styles.stepperContainer}>
+                  <TouchableOpacity
+                    style={styles.stepperButton}
+                    onPress={() => updateSpatialCount(option, false)}
+                  >
+                    <Ionicons name="remove" size={16} color="#1F3A5F" />
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.stepperInput}
+                    value={formData.spatial_counts[option] || ""}
+                    onChangeText={(val) => {
+                      let numericVal = val.replace(/[^0-9]/g, "");
+                      if (numericVal !== "") {
+                        const num = parseInt(numericVal, 10);
+                        const minVal = option === "Multi-Storey" ? 2 : 1;
+                        if (num < minVal) numericVal = minVal.toString();
+                      }
+                      setFormData((prev) => ({
+                        ...prev,
+                        spatial_counts: {
+                          ...(prev.spatial_counts || {}),
+                          [option]: numericVal,
+                        },
+                      }));
+                    }}
+                    keyboardType="number-pad"
+                  />
+                  <TouchableOpacity
+                    style={styles.stepperButton}
+                    onPress={() => updateSpatialCount(option, true)}
+                  >
+                    <Ionicons name="add" size={16} color="#1F3A5F" />
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           );
@@ -1031,7 +1077,7 @@ export default function CreateRequestScreen() {
     let totalRooms = 0;
     Object.entries(formData.spatial_counts || {}).forEach(([key, val]) => {
       if (key !== "Multi-Storey") {
-        totalRooms += parseInt(val) || 0;
+        totalRooms += parseInt(val, 10) || 0;
       }
     });
     const numRooms = totalRooms > 0 ? totalRooms.toString() : "1";
@@ -1451,17 +1497,35 @@ const styles = StyleSheet.create({
   spatialRequirementItem: {
     marginBottom: 12,
   },
-  spatialCountInput: {
+
+  // 🔧 NEW: Stepper Styles
+  stepperContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 8,
+    marginLeft: 30,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     borderRadius: 8,
-    padding: 10,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    width: 120,
+    alignSelf: "flex-start",
+  },
+  stepperButton: {
+    width: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#F3F4F6",
+  },
+  stepperInput: {
+    flex: 1,
+    height: 36,
+    textAlign: "center",
     fontSize: 14,
-    fontFamily: "Inter-Regular",
+    fontFamily: "Inter-SemiBold",
     color: "#111827",
-    backgroundColor: "#F9FAFB",
-    marginTop: 8,
-    marginLeft: 30,
   },
 
   reviewSection: {
