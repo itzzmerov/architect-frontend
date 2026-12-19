@@ -57,7 +57,6 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // 🔧 NEW: State for the 10-second auto-rotating carousel
   const [carouselIndex, setCarouselIndex] = useState(0);
 
   const [showProposalsModal, setShowProposalsModal] = useState(false);
@@ -84,15 +83,13 @@ export default function ProjectsScreen() {
     };
   }, []);
 
-  // 🔧 NEW: 10-second interval to advance the carousel index
   useEffect(() => {
     const interval = setInterval(() => {
       setCarouselIndex((prev) => prev + 1);
-    }, 10000); // 10 seconds
+    }, 10000);
     return () => clearInterval(interval);
   }, []);
 
-  // 🔧 NEW: Helper to safely parse cover_images (handles arrays or JSON strings)
   const getImages = (item: any) => {
     if (item.cover_images) {
       if (Array.isArray(item.cover_images)) return item.cover_images;
@@ -167,6 +164,60 @@ export default function ProjectsScreen() {
     setRefreshing(true);
     fetchData();
   }, [activeMainTab, activeFilter]);
+
+  const handleHideRequest = async (requestId: number) => {
+    Alert.alert(
+      "Hide Request",
+      "Are you sure you want to hide this request from designers? It will no longer be visible in the 'Available Requests' tab.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Hide",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.patch(`projects/client/requests/${requestId}/`, {
+                is_hidden: true,
+              });
+              Alert.alert("Success", "Request hidden successfully.");
+              fetchData();
+            } catch (error) {
+              console.error("Error hiding request:", error);
+              Alert.alert("Error", "Failed to hide request. Please try again.");
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleUnhideRequest = async (requestId: number) => {
+    Alert.alert(
+      "Unhide Request",
+      "Are you sure you want to unhide this request? It will become visible to designers again in the 'Available Requests' tab.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Unhide",
+          onPress: async () => {
+            try {
+              await api.patch(`projects/client/requests/${requestId}/`, {
+                is_hidden: false,
+              });
+              Alert.alert("Success", "Request is now visible to designers.");
+              fetchData();
+            } catch (error) {
+              console.error("Error unhiding request:", error);
+              Alert.alert(
+                "Error",
+                "Failed to unhide request. Please try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const getStatusText = (status: string) => {
     switch (status) {
@@ -249,7 +300,6 @@ export default function ProjectsScreen() {
         ? purchase.terrain_types[0]
         : "";
 
-    // 🔧 UPDATED: Safely get the first cover image
     const images = getImages(purchase);
 
     router.push({
@@ -484,7 +534,6 @@ export default function ProjectsScreen() {
             ) : (
               <View style={styles.purchasesGrid}>
                 {purchases.map((purchase) => {
-                  // 🔧 UPDATED: Get images for purchased designs
                   const images = getImages(purchase);
                   const currentImage = images.length > 0 ? images[0] : null;
 
@@ -612,13 +661,13 @@ export default function ProjectsScreen() {
           ) : (
             requests.map((request) => {
               const statusStyle = getStatusStyle(request.status);
-
-              // 🔧 UPDATED: Get images and calculate current carousel image
               const images = getImages(request);
               const currentImage =
                 images.length > 0
                   ? images[carouselIndex % images.length]
                   : null;
+
+              const isHidden = !!request.is_hidden;
 
               return (
                 <View key={request.id} style={styles.requestCard}>
@@ -647,26 +696,69 @@ export default function ProjectsScreen() {
                           />
                         </View>
                       )}
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          { backgroundColor: statusStyle.bg },
-                        ]}
-                      >
-                        <Text
+
+                      {/* 🔧 UPDATED: Show "Hidden" badge instead of status badge if hidden */}
+                      {isHidden ? (
+                        <View
                           style={[
-                            styles.statusBadgeText,
-                            { color: statusStyle.text },
+                            styles.statusBadge,
+                            { backgroundColor: "#6B7280" },
                           ]}
                         >
-                          {getStatusText(request.status)}
-                        </Text>
-                      </View>
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              { color: "#FFFFFF" },
+                            ]}
+                          >
+                            Hidden
+                          </Text>
+                        </View>
+                      ) : (
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            { backgroundColor: statusStyle.bg },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              { color: statusStyle.text },
+                            ]}
+                          >
+                            {getStatusText(request.status)}
+                          </Text>
+                        </View>
+                      )}
                     </View>
+
                     <View style={styles.cardContent}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
-                        {request.project_title}
-                      </Text>
+                      <View style={styles.cardTitleRow}>
+                        <Text style={styles.cardTitle} numberOfLines={1}>
+                          {request.project_title}
+                        </Text>
+
+                        {/* 🔧 UPDATED: Toggle between Hide and Unhide with distinctly different icons */}
+                        {(request.status === "waiting" ||
+                          request.status === "pending_requests") && (
+                          <TouchableOpacity
+                            style={styles.toggleVisibilityBtn}
+                            onPress={() =>
+                              isHidden
+                                ? handleUnhideRequest(request.id)
+                                : handleHideRequest(request.id)
+                            }
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons
+                              name={isHidden ? "eye" : "eye-off"}
+                              size={20}
+                              color={isHidden ? "#22B8B2" : "#6B7280"}
+                            />
+                          </TouchableOpacity>
+                        )}
+                      </View>
                       <View style={styles.cardMeta}>
                         <Ionicons
                           name="calendar-outline"
@@ -693,7 +785,6 @@ export default function ProjectsScreen() {
                     </View>
                   </TouchableOpacity>
 
-                  {/* 🔧 UPDATED: Comprehensive Action Buttons for Cards */}
                   <View style={styles.cardActions}>
                     {request.status === "pending_requests" && (
                       <TouchableOpacity
@@ -767,7 +858,6 @@ export default function ProjectsScreen() {
                                   { action: "revision" },
                                 );
                                 if (request.designer) {
-                                  // 🔧 UPDATED: Safely get the first cover image
                                   const reqImages = getImages(request);
                                   const projectInfo = {
                                     id: request.id,
@@ -952,7 +1042,6 @@ export default function ProjectsScreen() {
         <View style={{ height: 120 }} />
       </ScrollView>
 
-      {/* ... (Modals remain exactly the same as your original code) ... */}
       <Modal
         visible={showProposalsModal}
         transparent
@@ -1185,6 +1274,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
+  // 🔧 REMOVED: Dimming and border styles for hidden cards as requested
   cardTouchable: {},
   cardImageContainer: {
     height: 160,
@@ -1213,11 +1303,23 @@ const styles = StyleSheet.create({
     textTransform: "capitalize",
   },
   cardContent: { padding: 16 },
+  cardTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
   cardTitle: {
     fontSize: 18,
     fontFamily: "Inter-SemiBold",
     color: "#111827",
-    marginBottom: 8,
+    flex: 1,
+    marginRight: 8,
+  },
+  toggleVisibilityBtn: {
+    padding: 6,
+    borderRadius: 16,
+    backgroundColor: "#F3F4F6",
   },
   cardMeta: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
   cardMetaText: {

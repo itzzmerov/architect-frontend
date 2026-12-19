@@ -1,26 +1,25 @@
-import { Ionicons } from "@expo/vector-icons";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
   ActivityIndicator,
   Alert,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
   TextInput,
-  TouchableOpacity,
-  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import api from "../../utils/api";
+import { useAuthStore } from "../../store/authStore";
 import StickyHeader from "../../components/StickyHeader";
 import CustomDropdown from "../../components/auth/CustomDropdown";
-import { useAuthStore } from "../../store/authStore";
-import api from "../../utils/api";
 
-// 🔧 UPDATED: Removed "Two-Storey", added "Cabin"
 const HOUSE_TYPES = ["Bungalow", "Duplex", "Studio", "Cabin"];
 
 const HOUSE_STYLES = [
@@ -35,7 +34,6 @@ const HOUSE_STYLES = [
   "Log Home",
 ];
 
-// 🔧 UPDATED: Added "Multi-Storey" at the top
 const SPATIAL_REQUIREMENTS = [
   "Multi-Storey",
   "Sleeping Areas",
@@ -53,7 +51,6 @@ const DESIGN_PREFERENCES = [
   "Functional Layout",
 ];
 
-// 🔧 UPDATED: Removed num_storeys & num_rooms, added spatial_counts
 const INITIAL_FORM_DATA = {
   project_title: "",
   cover_images: [] as string[],
@@ -199,10 +196,10 @@ export default function UploadDesignScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // 🔧 NEW: Dedicated toggle for spatial requirements to handle counts
+  // 🔧 UPDATED: Start from 2 for Multi-Storey, 1 for others
   const toggleSpatialRequirement = (item: string) => {
     setFormData((prev) => {
-      const current = prev.spatial_requirements;
+      const current = prev.spatial_requirements || [];
       if (current.includes(item)) {
         const newReqs = current.filter((i) => i !== item);
         const newCounts = { ...prev.spatial_counts };
@@ -213,12 +210,38 @@ export default function UploadDesignScreen() {
           spatial_counts: newCounts,
         };
       } else {
+        const initialValue = item === "Multi-Storey" ? "2" : "1";
         return {
           ...prev,
           spatial_requirements: [...current, item],
-          spatial_counts: { ...prev.spatial_counts, [item]: "" },
+          spatial_counts: {
+            ...(prev.spatial_counts || {}),
+            [item]: initialValue,
+          },
         };
       }
+    });
+  };
+
+  // 🔧 NEW: Function to handle stepper + and - buttons
+  const updateSpatialCount = (option: string, increment: boolean) => {
+    setFormData((prev) => {
+      const currentCounts = prev.spatial_counts || {};
+      let currentVal = parseInt(currentCounts[option] || "1", 10);
+      if (isNaN(currentVal)) currentVal = option === "Multi-Storey" ? 2 : 1;
+
+      let newVal = increment ? currentVal + 1 : currentVal - 1;
+
+      const minVal = option === "Multi-Storey" ? 2 : 1;
+      if (newVal < minVal) newVal = minVal;
+
+      return {
+        ...prev,
+        spatial_counts: {
+          ...currentCounts,
+          [option]: newVal.toString(),
+        },
+      };
     });
   };
 
@@ -377,14 +400,17 @@ export default function UploadDesignScreen() {
       return false;
     }
 
-    // 🔧 NEW: Validate that all checked spatial requirements have a count
-    const missingCounts = formData.spatial_requirements.filter(
-      (req) => !formData.spatial_counts[req]?.trim(),
+    // 🔧 UPDATED: Validate that counts meet minimums (2 for Multi-Storey, 1 for others)
+    const missingCounts = (formData.spatial_requirements || []).filter(
+      (req) => {
+        const val = formData.spatial_counts?.[req];
+        return !val || parseInt(val, 10) < (req === "Multi-Storey" ? 2 : 1);
+      },
     );
     if (missingCounts.length > 0) {
       Alert.alert(
         "Error",
-        `Please enter the quantity for: ${missingCounts.join(", ")}`,
+        `Please ensure the quantity is valid (Min 2 for Multi-Storey, Min 1 for others) for: ${missingCounts.join(", ")}`,
       );
       return false;
     }
@@ -426,7 +452,6 @@ export default function UploadDesignScreen() {
         );
       }
 
-      // 🔧 NEW: Send spatial_counts as JSON
       payload.append("spatial_counts", JSON.stringify(formData.spatial_counts));
 
       if (formData.design_preferences.length > 0) {
@@ -665,10 +690,9 @@ export default function UploadDesignScreen() {
             selectedValue={formData.house_type}
             onSelect={(val: string) => {
               updateField("house_type", val);
-              // 🔧 UPDATED: Automatically remove "Multi-Storey" if switching to Bungalow
               if (val === "Bungalow") {
                 setFormData((prev) => {
-                  const newReqs = prev.spatial_requirements.filter(
+                  const newReqs = (prev.spatial_requirements || []).filter(
                     (r) => r !== "Multi-Storey",
                   );
                   const newCounts = { ...prev.spatial_counts };
@@ -700,7 +724,6 @@ export default function UploadDesignScreen() {
             keyboardType="number-pad"
           />
 
-          {/* 🔧 NEW: Custom rendering for Spatial Requirements with individual inputs */}
           <Text style={styles.label}>Spatial Requirements</Text>
           {(() => {
             const availableSpatialReqs =
@@ -709,7 +732,9 @@ export default function UploadDesignScreen() {
                 : SPATIAL_REQUIREMENTS;
 
             return availableSpatialReqs.map((option) => {
-              const isChecked = formData.spatial_requirements.includes(option);
+              const isChecked = (formData.spatial_requirements || []).includes(
+                option,
+              );
               return (
                 <View key={option} style={styles.spatialRequirementItem}>
                   <TouchableOpacity
@@ -728,22 +753,43 @@ export default function UploadDesignScreen() {
                     </View>
                     <Text style={styles.checkboxLabel}>{option}</Text>
                   </TouchableOpacity>
+
+                  {/* 🔧 NEW: Stepper Input Format */}
                   {isChecked && (
-                    <TextInput
-                      style={styles.spatialCountInput}
-                      placeholder={`Enter quantity for ${option.toLowerCase()}`}
-                      value={formData.spatial_counts[option] || ""}
-                      onChangeText={(val) => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          spatial_counts: {
-                            ...prev.spatial_counts,
-                            [option]: val,
-                          },
-                        }));
-                      }}
-                      keyboardType="number-pad"
-                    />
+                    <View style={styles.stepperContainer}>
+                      <TouchableOpacity
+                        style={styles.stepperButton}
+                        onPress={() => updateSpatialCount(option, false)}
+                      >
+                        <Ionicons name="remove" size={16} color="#1F3A5F" />
+                      </TouchableOpacity>
+                      <TextInput
+                        style={styles.stepperInput}
+                        value={formData.spatial_counts[option] || ""}
+                        onChangeText={(val) => {
+                          let numericVal = val.replace(/[^0-9]/g, "");
+                          if (numericVal !== "") {
+                            const num = parseInt(numericVal, 10);
+                            const minVal = option === "Multi-Storey" ? 2 : 1;
+                            if (num < minVal) numericVal = minVal.toString();
+                          }
+                          setFormData((prev) => ({
+                            ...prev,
+                            spatial_counts: {
+                              ...(prev.spatial_counts || {}),
+                              [option]: numericVal,
+                            },
+                          }));
+                        }}
+                        keyboardType="number-pad"
+                      />
+                      <TouchableOpacity
+                        style={styles.stepperButton}
+                        onPress={() => updateSpatialCount(option, true)}
+                      >
+                        <Ionicons name="add" size={16} color="#1F3A5F" />
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
               );
@@ -753,7 +799,7 @@ export default function UploadDesignScreen() {
           {renderCheckboxGroup(
             "Design Preferences",
             DESIGN_PREFERENCES,
-            formData.design_preferences,
+            formData.design_preferences || [],
             "design_preferences",
           )}
         </View>
@@ -1184,20 +1230,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // 🔧 NEW: Styles for individual spatial requirement inputs
   spatialRequirementItem: {
     marginBottom: 12,
   },
-  spatialCountInput: {
+
+  // 🔧 NEW: Stepper Styles
+  stepperContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 8,
+    marginLeft: 30,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     borderRadius: 8,
-    padding: 10,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    width: 120,
+    alignSelf: "flex-start",
+  },
+  stepperButton: {
+    width: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#F3F4F6",
+  },
+  stepperInput: {
+    flex: 1,
+    height: 36,
+    textAlign: "center",
     fontSize: 14,
-    fontFamily: "Inter-Regular",
+    fontFamily: "Inter-SemiBold",
     color: "#111827",
-    backgroundColor: "#F9FAFB",
-    marginTop: 8,
-    marginLeft: 30, // Aligns perfectly under the text label
   },
 });
